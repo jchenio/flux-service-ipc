@@ -49,14 +49,14 @@ jobs:
 
       - name: Install service (Unix)
         if: runner.os != 'Windows'
-        run: sudo target/release/clash-verge-service-install --debug
+        run: sudo target/release/flux-service-install --debug
 
       - name: Kill service and verify recovery (Linux)
         if: runner.os == 'Linux'
         run: |
           set -euo pipefail
 
-          service="clash-verge-service.service"
+          service="flux-service.service"
 
           # Keep diagnostics reachable when the initial readiness probe fails.
           diagnose() {
@@ -67,7 +67,7 @@ jobs:
             sudo journalctl -u "$service" --no-pager --lines=200 || true
             echo "::endgroup::"
             echo "::group::service runtime directory"
-            sudo ls -la /run/clash-verge-service/ || true
+            sudo ls -la /run/flux-service/ || true
             id
             echo "::endgroup::"
           }
@@ -112,14 +112,14 @@ jobs:
         run: |
           set -euo pipefail
 
-          service_id="io.github.clash-verge-rev.clash-verge-rev.service"
+          service_id="io.github.jchenio.flux.service"
 
           diagnose() {
             echo "::group::launchctl print"
             sudo launchctl print "system/$service_id" || true
             echo "::endgroup::"
             echo "::group::service runtime directory"
-            sudo ls -la /var/run/clash-verge-service/ || true
+            sudo ls -la /var/run/flux-service/ || true
             id
             echo "::endgroup::"
           }
@@ -166,14 +166,14 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          & "$env:GITHUB_WORKSPACE\target\release\clash-verge-service-install.exe"
+          & "$env:GITHUB_WORKSPACE\target\release\flux-service-install.exe"
           Start-Sleep -Seconds 2
 
       - name: Kill service and verify recovery (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $serviceName = "clash_verge_service"
+          $serviceName = "flux_service"
           $driver = "$env:GITHUB_WORKSPACE\target\release\service-integration-driver.exe"
 
           function Show-Diagnostics {
@@ -182,7 +182,7 @@ jobs:
             Write-Host "::endgroup::"
             Write-Host "::group::recent service events"
             Get-WinEvent -FilterHashtable @{ LogName = "System"; StartTime = (Get-Date).AddMinutes(-10) } -ErrorAction SilentlyContinue |
-              Where-Object { $_.Message -like "*clash*verge*" } |
+              Where-Object { $_.Message -like "*flux*" } |
               Format-List TimeCreated, Id, LevelDisplayName, Message
             Write-Host "::endgroup::"
           }
@@ -224,15 +224,15 @@ jobs:
       - name: Uninstall service (Unix)
         if: always() && runner.os != 'Windows'
         run: |
-          if [ -x target/release/clash-verge-service-uninstall ]; then
-            sudo target/release/clash-verge-service-uninstall --debug
+          if [ -x target/release/flux-service-uninstall ]; then
+            sudo target/release/flux-service-uninstall --debug
           fi
 
       - name: Uninstall service (Windows)
         if: always() && runner.os == 'Windows'
         shell: pwsh
         run: |
-          $service = Get-Service -Name "clash_verge_service" -ErrorAction SilentlyContinue
+          $service = Get-Service -Name "flux_service" -ErrorAction SilentlyContinue
           if ($null -ne $service) {
-            & "$env:GITHUB_WORKSPACE\target\release\clash-verge-service-uninstall.exe"
+            & "$env:GITHUB_WORKSPACE\target\release\flux-service-uninstall.exe"
           }
