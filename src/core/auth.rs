@@ -617,7 +617,7 @@ mod tests {
         std::fs::create_dir_all(&app_root)?;
         let context = RequestContext {
             method: Method::POST,
-            uri: "/clash/start".parse()?,
+            uri: "/flux/start".parse()?,
             path_params: HashMap::new(),
             headers: HeaderMap::new(),
             body: Default::default(),

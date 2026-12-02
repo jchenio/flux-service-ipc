@@ -13,12 +13,12 @@ pub use channel::{
     WINDOWS_SERVICE_NAME,
 };
 pub use core::{
-    AuthenticatedRequest, AuthenticatedSessionRequest, ClashConfig, CoreAvailability, CoreConfig, CoreInspection,
+    AuthenticatedRequest, AuthenticatedSessionRequest, FluxConfig, CoreAvailability, CoreConfig, CoreInspection,
     CoreRequirement, InstallationStatus, IpcCommand, MacosProxyConfig, OWNER_TOKEN_FILE_NAME, OwnerCredentials,
     OwnerIdentity, OwnerSessionHandle, OwnerSessionProof, ProtocolInfo, ProtocolVersion, ProxyApplyOutcome,
     RemoteProvider, RuntimeAsset, RuntimeBundle, RuntimeFileOutcome, RuntimeFileRequest, SERVICE_PROTOCOL_HEADER,
     SESSION_TOKEN_HEX_LEN, ServiceErrorCode, ServiceLifecycleState, ServiceStatusSnapshot, StageRejection,
-    StageRuntimeOutcome, StartClashRequest, StartClashResult, WriterConfig, mihomo_ipc_path, owner_key,
+    StageRuntimeOutcome, StartFluxRequest, StartFluxResult, WriterConfig, flux_core_ipc_path, owner_key,
 };
 pub use core::{CORE_DISPLACED_EXTENSION, CORE_STAGING_EXTENSION, OwnerPaths, ServicePaths, service_paths};
 
@@ -43,16 +43,16 @@ pub use core::{CoreWatchdogTestConfig, set_core_watchdog_config_for_tests};
 pub use client::*;
 
 #[cfg(all(target_os = "macos", not(feature = "test")))]
-pub static IPC_PATH: &str = "/var/run/clash-verge-service/service.sock";
+pub static IPC_PATH: &str = "/var/run/flux-service/service.sock";
 #[cfg(all(unix, not(target_os = "macos"), not(feature = "test")))]
-pub static IPC_PATH: &str = "/run/clash-verge-service/service.sock";
+pub static IPC_PATH: &str = "/run/flux-service/service.sock";
 #[cfg(all(windows, not(feature = "test")))]
-pub static IPC_PATH: &str = r"\\.\pipe\clash-verge-service";
+pub static IPC_PATH: &str = r"\\.\pipe\flux-service";
 
 #[cfg(all(feature = "test", unix))]
-pub static IPC_PATH: &str = "/tmp/clash-verge-service-ipc-test/service.sock";
+pub static IPC_PATH: &str = "/tmp/flux-service-ipc-test/service.sock";
 #[cfg(all(feature = "test", windows))]
-pub static IPC_PATH: &str = r"\\.\pipe\clash-verge-service-test";
+pub static IPC_PATH: &str = r"\\.\pipe\flux-service-test";
 
 #[cfg(any(feature = "standalone", feature = "client"))]
 pub static IPC_AUTH_EXPECT: &str =
@@ -63,10 +63,10 @@ pub const PROTOCOL_EPOCH: u16 = 2;
 pub const PROTOCOL_REVISION: u16 = 6;
 pub const MIN_SUPPORTED_CLIENT_REVISION: u16 = 5;
 pub const MIN_REQUIRED_SERVICE_REVISION: u16 = 5;
-/// Revision that introduced `/clash/stage-runtime`.
+/// Revision that introduced `/flux/stage-runtime`.
 /// This is a capability gate, not the minimum compatible service revision.
 pub const MIN_SERVICE_REVISION_FOR_RUNTIME_STAGING: u16 = 2;
-/// Capability revision for `/clash/runtime-file`.
+/// Capability revision for `/flux/runtime-file`.
 pub const MIN_SERVICE_REVISION_FOR_RUNTIME_FILE_READ: u16 = 3;
-/// Capability revision for reading core-updated geo databases through `/clash/runtime-file`.
+/// Capability revision for reading core-updated geo databases through `/flux/runtime-file`.
 pub const MIN_SERVICE_REVISION_FOR_RUNTIME_GEO_READ: u16 = 6;

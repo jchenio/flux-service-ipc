@@ -17,7 +17,7 @@ use crate::core::validate_proxy_config;
 use crate::{
     AuthenticatedRequest, AuthenticatedSessionRequest, IpcCommand, MIN_SUPPORTED_CLIENT_REVISION, MacosProxyConfig,
     OwnerSessionHandle, ProtocolInfo, ProtocolVersion, ProxyApplyOutcome, RuntimeBundle, RuntimeFileRequest,
-    SERVICE_PROTOCOL_HEADER, StartClashRequest, StartClashResult, WriterConfig,
+    SERVICE_PROTOCOL_HEADER, StartFluxRequest, StartFluxResult, WriterConfig,
 };
 use anyhow::{Context as _, Result as AnyResult, anyhow};
 use http::StatusCode;
@@ -132,14 +132,14 @@ impl OwnerProxyTransition for StartOwnerTransition<'_> {
             .prepared_runtime
             .as_ref()
             .context("prepared runtime is unavailable")?;
-        let clash_config = prepared.clash_config().clone();
+        let flux_config = prepared.flux_config().clone();
         // Planning is read-only; materialize only after the previous core has stopped.
         prepared
             .materialize(self.owner)
             .await
             .context("failed to materialize the runtime generation")?;
         let mut core_manager = CORE_MANAGER.lock().await;
-        let start_result = core_manager.start_core(clash_config, self.owner.identity.clone()).await;
+        let start_result = core_manager.start_core(flux_config, self.owner.identity.clone()).await;
         drop(core_manager);
         if let Err(error) = start_result {
             let kill_by = sigkill_deadline(self.handler_deadline, STOP_RESERVE);
@@ -156,12 +156,12 @@ impl OwnerProxyTransition for StartOwnerTransition<'_> {
     }
 
     async fn commit_new_owner(&mut self) -> AnyResult<ActiveOwnerState> {
-        let clash_config = self
+        let flux_config = self
             .prepared_runtime
             .as_ref()
             .context("prepared runtime is unavailable during owner commit")?
-            .clash_config();
-        if let Err(error) = persist_owner_core_started(self.owner, clash_config).await {
+            .flux_config();
+        if let Err(error) = persist_owner_core_started(self.owner, flux_config).await {
             return self.rollback_commit_failure(error).await;
         }
         match commit_active_owner_start(self.owner, self.proposed_session_token, Some(self.request_hash.clone())).await
@@ -611,7 +611,7 @@ impl<T> OwnerRequestEnvelope for AuthenticatedSessionRequest<T> {
 }
 
 /// Validates protocol, parses the envelope, then authenticates its owner.
-/// Lifecycle locking remains separate so `StartClash` can validate before waiting on the lock.
+/// Lifecycle locking remains separate so `StartFlux` can validate before waiting on the lock.
 fn authenticate_request<E>(
     ctx: &kode_bridge::RequestContext,
 ) -> ControlFlow<Result<HttpResponse>, (E, AuthenticatedOwner)>
@@ -680,9 +680,9 @@ fn create_ipc_router() -> Result<Router> {
                 Err(error) => service_unavailable(format!("Failed to collect service status: {error:#}")),
             }
         })
-        .post(IpcCommand::StartClash.as_ref(), |ctx| async move {
-            trace!("Received StartClash command");
-            let (request, owner) = match authenticate_request::<AuthenticatedRequest<StartClashRequest>>(&ctx) {
+        .post(IpcCommand::StartFlux.as_ref(), |ctx| async move {
+            trace!("Received StartFlux command");
+            let (request, owner) = match authenticate_request::<AuthenticatedRequest<StartFluxRequest>>(&ctx) {
                 ControlFlow::Continue(authenticated) => authenticated,
                 ControlFlow::Break(response) => return response,
             };
@@ -722,7 +722,7 @@ fn create_ipc_router() -> Result<Router> {
                         );
                     }
                     return match &active.start_proxy_outcome {
-                        Some(outcome) => ok_json(StartClashResult {
+                        Some(outcome) => ok_json(StartFluxResult {
                             session: OwnerSessionHandle {
                                 generation: active.generation,
                             },
@@ -751,7 +751,7 @@ fn create_ipc_router() -> Result<Router> {
                     Err(error) => return service_error(error),
                 };
                 info!("Core started successfully");
-                let result = StartClashResult {
+                let result = StartFluxResult {
                     session: OwnerSessionHandle {
                         generation: active.generation,
                     },
@@ -764,8 +764,8 @@ fn create_ipc_router() -> Result<Router> {
             })
             .await
         })
-        .get(IpcCommand::GetClashLogs.as_ref(), |ctx| async move {
-            trace!("Received GetClashLogs command");
+        .get(IpcCommand::GetFluxLogs.as_ref(), |ctx| async move {
+            trace!("Received GetFluxLogs command");
             let (_request, owner) = match authenticate_request::<AuthenticatedRequest<()>>(&ctx) {
                 ControlFlow::Continue(authenticated) => authenticated,
                 ControlFlow::Break(response) => return response,
@@ -780,8 +780,8 @@ fn create_ipc_router() -> Result<Router> {
             }
             ok_json(logs)
         })
-        .get(IpcCommand::GetClashLogSnapshot.as_ref(), |ctx| async move {
-            trace!("Received GetClashLogSnapshot command");
+        .get(IpcCommand::GetFluxLogSnapshot.as_ref(), |ctx| async move {
+            trace!("Received GetFluxLogSnapshot command");
             let (_request, owner) = match authenticate_request::<AuthenticatedRequest<()>>(&ctx) {
                 ControlFlow::Continue(authenticated) => authenticated,
                 ControlFlow::Break(response) => return response,
@@ -805,8 +805,8 @@ fn create_ipc_router() -> Result<Router> {
                 Err(error) => service_unavailable(format!("Failed to read core log snapshot: {error}")),
             }
         })
-        .delete(IpcCommand::StopClash.as_ref(), |ctx| async move {
-            trace!("Received StopClash command");
+        .delete(IpcCommand::StopFlux.as_ref(), |ctx| async move {
+            trace!("Received StopFlux command");
             let (request, owner) = match authenticate_request::<AuthenticatedSessionRequest<()>>(&ctx) {
                 ControlFlow::Continue(authenticated) => authenticated,
                 ControlFlow::Break(response) => return response,
@@ -1083,11 +1083,11 @@ mod owner_lifecycle_tests {
         let _guard = super::OWNER_LIFECYCLE_LOCK.lock().await;
         let router = super::create_ipc_router()?;
         let (handler, _) = router
-            .find_handler_and_params(&http::Method::POST, "/clash/start")
+            .find_handler_and_params(&http::Method::POST, "/flux/start")
             .unwrap();
         let context = kode_bridge::RequestContext {
             method: http::Method::POST,
-            uri: "/clash/start".parse()?,
+            uri: "/flux/start".parse()?,
             path_params: Default::default(),
             headers: Default::default(),
             body: Default::default(),

@@ -311,7 +311,7 @@ mod tests {
         use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
         let root = std::env::temp_dir().join(format!(
-            "clash-verge-legacy-repair-{}-{}",
+            "flux-legacy-repair-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)?

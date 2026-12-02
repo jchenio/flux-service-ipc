@@ -9,19 +9,19 @@ pub enum IpcCommand {
     InspectInstallation,
     #[strum(serialize = "/status")]
     Status,
-    #[strum(serialize = "/clash/logs")]
-    GetClashLogs,
+    #[strum(serialize = "/flux/logs")]
+    GetFluxLogs,
 
-    #[strum(serialize = "/clash/log-snapshot")]
-    GetClashLogSnapshot,
+    #[strum(serialize = "/flux/log-snapshot")]
+    GetFluxLogSnapshot,
 
-    #[strum(serialize = "/clash/start")]
-    StartClash,
-    #[strum(serialize = "/clash/stop")]
-    StopClash,
-    #[strum(serialize = "/clash/stage-runtime")]
+    #[strum(serialize = "/flux/start")]
+    StartFlux,
+    #[strum(serialize = "/flux/stop")]
+    StopFlux,
+    #[strum(serialize = "/flux/stage-runtime")]
     StageRuntime,
-    #[strum(serialize = "/clash/runtime-file")]
+    #[strum(serialize = "/flux/runtime-file")]
     ReadRuntimeFile,
     #[strum(serialize = "/system-proxy")]
     SetSystemProxy,

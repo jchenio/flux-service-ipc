@@ -10,11 +10,11 @@ pub struct ChannelIdentity {
 
 pub const CHANNEL_IDENTITY: ChannelIdentity = ChannelIdentity {
     id: "production",
-    service_slug: "clash-verge-service",
-    windows_service_name: "clash_verge_service",
-    service_display_name: "Clash Verge Service",
-    macos_app_bundle_id: "io.github.clash-verge-rev.clash-verge-rev",
-    macos_service_id: "io.github.clash-verge-rev.clash-verge-rev.service",
+    service_slug: "flux-service",
+    windows_service_name: "flux_service",
+    service_display_name: "Flux Service",
+    macos_app_bundle_id: "io.github.jchenio.flux",
+    macos_service_id: "io.github.jchenio.flux.service",
 };
 
 pub const SERVICE_SLUG: &str = CHANNEL_IDENTITY.service_slug;
@@ -30,8 +30,8 @@ mod tests {
     #[test]
     fn compiled_channel_has_a_self_consistent_identity() {
         assert!(!CHANNEL_IDENTITY.id.is_empty());
-        assert!(CHANNEL_IDENTITY.service_slug.starts_with("clash-verge-service"));
-        assert!(CHANNEL_IDENTITY.windows_service_name.starts_with("clash_verge_service"));
+        assert!(CHANNEL_IDENTITY.service_slug.starts_with("flux-service"));
+        assert!(CHANNEL_IDENTITY.windows_service_name.starts_with("flux_service"));
         assert!(
             CHANNEL_IDENTITY
                 .macos_service_id

@@ -1,6 +1,6 @@
-OutFile "ClashVergeServiceInstaller.exe"
+OutFile "FluxServiceInstaller.exe"
 
-InstallDir "$PROGRAMFILES\ClashVergeService"
+InstallDir "$PROGRAMFILES\FluxService"
 
 Page directory
 Page instfiles
@@ -12,7 +12,7 @@ Section "Install"
 
     WriteUninstaller "$INSTDIR\Uninstall.exe"
 
-    ExecShell "" "$INSTDIR\clash-verge-service-install.exe"
+    ExecShell "" "$INSTDIR\flux-service-install.exe"
 SectionEnd
 
 Section "Uninstall"

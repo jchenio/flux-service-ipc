@@ -7,8 +7,8 @@ ARCH="$(uname -m)"
 FORCE=0
 TARGET=""
 RES_DIR="./temp"
-META_URL_PREFIX="https://github.com/MetaCubeX/mihomo/releases/download"
-META_ALPHA_URL_PREFIX="https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha"
+META_URL_PREFIX="https://github.com/MetaCubeX/flux_core/releases/download"
+META_ALPHA_URL_PREFIX="https://github.com/MetaCubeX/flux_core/releases/download/Prerelease-Alpha"
 
 get_platform_arch() {
   case "$PLATFORM" in
@@ -44,20 +44,20 @@ get_platform_arch() {
   esac
 }
 
-get_mihomo_bin_name() {
+get_flux_core_bin_name() {
   local key="$1"
   case "$key" in
-    win32-x64)      echo "mihomo-windows-amd64-v2" ;;
-    win32-ia32)     echo "mihomo-windows-386" ;;
-    win32-arm64)    echo "mihomo-windows-arm64" ;;
-    darwin-x64)     echo "mihomo-darwin-amd64-v2" ;;
-    darwin-arm64)   echo "mihomo-darwin-arm64" ;;
-    linux-x64)      echo "mihomo-linux-amd64-v2" ;;
-    linux-ia32)     echo "mihomo-linux-386" ;;
-    linux-arm64)    echo "mihomo-linux-arm64" ;;
-    linux-arm)      echo "mihomo-linux-armv7" ;;
-    linux-riscv64)  echo "mihomo-linux-riscv64" ;;
-    linux-loong64)  echo "mihomo-linux-loong64" ;;
+    win32-x64)      echo "flux_core-windows-amd64-v2" ;;
+    win32-ia32)     echo "flux_core-windows-386" ;;
+    win32-arm64)    echo "flux_core-windows-arm64" ;;
+    darwin-x64)     echo "flux_core-darwin-amd64-v2" ;;
+    darwin-arm64)   echo "flux_core-darwin-arm64" ;;
+    linux-x64)      echo "flux_core-linux-amd64-v2" ;;
+    linux-ia32)     echo "flux_core-linux-386" ;;
+    linux-arm64)    echo "flux_core-linux-arm64" ;;
+    linux-arm)      echo "flux_core-linux-armv7" ;;
+    linux-riscv64)  echo "flux_core-linux-riscv64" ;;
+    linux-loong64)  echo "flux_core-linux-loong64" ;;
     *)              echo "" ;;
   esac
 }
@@ -87,7 +87,7 @@ get_latest_version() {
   curl -sL "$url" | tr -d ' \n'
 }
 
-fetch_mihomo() {
+fetch_flux_core() {
   local is_alpha="$1"
   local plat_arch
   plat_arch="$(get_platform_arch)"
@@ -97,7 +97,7 @@ fetch_mihomo() {
   fi
 
   local bin_name
-  bin_name="$(get_mihomo_bin_name "$plat_arch")"
+  bin_name="$(get_flux_core_bin_name "$plat_arch")"
   if [[ -z "$bin_name" ]]; then
     echo "[ERROR] No binary matched for: $plat_arch"
     exit 1
@@ -107,11 +107,11 @@ fetch_mihomo() {
   if [[ "$is_alpha" == "alpha" ]]; then
     url_prefix="$META_ALPHA_URL_PREFIX"
     url_ext="zip"
-    ver_url="https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha/version.txt"
+    ver_url="https://github.com/MetaCubeX/flux_core/releases/download/Prerelease-Alpha/version.txt"
   else
     url_prefix="$META_URL_PREFIX"
     url_ext="$([[ $plat_arch == win32* ]] && echo 'zip' || echo 'gz')"
-    ver_url="https://github.com/MetaCubeX/mihomo/releases/latest/download/version.txt"
+    ver_url="https://github.com/MetaCubeX/flux_core/releases/latest/download/version.txt"
   fi
 
   version="$(get_latest_version "$ver_url")"
@@ -127,9 +127,9 @@ fetch_mihomo() {
 
   local final_bin
   if [[ $plat_arch == win32-* ]]; then
-    final_bin="$RES_DIR/mihomo.exe"
+    final_bin="$RES_DIR/flux_core.exe"
   else
-    final_bin="$RES_DIR/mihomo"
+    final_bin="$RES_DIR/flux_core"
   fi
 
   local download_url
@@ -162,7 +162,7 @@ fetch_mihomo() {
 
 usage() {
   echo "Usage: $0 [--force|-f] [alpha|release]"
-  echo "Pulls mihomo binary (alpha or release) into $RES_DIR as mihomo or mihomo.exe"
+  echo "Pulls flux_core binary (alpha or release) into $RES_DIR as flux_core or flux_core.exe"
 }
 
 while [[ $# -gt 0 ]]; do
@@ -183,4 +183,4 @@ done
 
 [[ -z "$TARGET" ]] && TARGET="release"
 
-fetch_mihomo "$TARGET"
+fetch_flux_core "$TARGET"

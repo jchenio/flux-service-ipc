@@ -123,7 +123,7 @@ fn test_coordination_name(path: &Path) -> String {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    format!(r"Global\clash-verge-execution-test-{digest}")
+    format!(r"Global\flux-execution-test-{digest}")
 }
 
 #[cfg(unix)]
@@ -163,9 +163,9 @@ fn coordination_path() -> Result<PathBuf> {
     };
     // Core execution is exclusive system-wide between the Service and any Sidecar.
     #[cfg(feature = "test")]
-    let name = "clash-verge-service.core-execution-test.lock";
+    let name = "flux-service.core-execution-test.lock";
     #[cfg(not(feature = "test"))]
-    let name = "clash-verge-service.core-execution.lock";
+    let name = "flux-service.core-execution.lock";
     Ok(root.join(name))
 }
 
@@ -304,10 +304,10 @@ fn require_no_unix_core_processes(processes: &str, include_service: bool) -> Res
     for process in processes.lines() {
         let executable = Path::new(process.trim());
         let name = executable.file_name().and_then(|name| name.to_str()).unwrap_or("");
-        if ["verge-mihomo", "verge-mihomo-alpha", "verge-mihomo-al"].contains(&name) {
+        if ["flux-core", "flux-core-alpha", "flux-core-al"].contains(&name) {
             remaining_core.get_or_insert(name);
         }
-        if include_service && ["clash-verge-service", "clash-verge-ser"].contains(&name) {
+        if include_service && ["flux-service", "flux-ser"].contains(&name) {
             return Err(ResidualServiceError {
                 process: executable.to_path_buf(),
             }
@@ -560,7 +560,7 @@ mod tests {
     #[test]
     fn linux_truncated_alpha_core_blocks_fallback() {
         for ipc_failed in [false, true] {
-            assert!(require_no_unix_core_processes("verge-mihomo-al", ipc_failed).is_err());
+            assert!(require_no_unix_core_processes("flux-core-al", ipc_failed).is_err());
         }
     }
 
@@ -600,9 +600,9 @@ mod tests {
     #[test]
     fn any_residual_helper_blocks_the_fallback_repairably() -> Result<()> {
         for residual in [
-            "/Library/PrivilegedHelperTools/io.github.clash-verge-rev.clash-verge-rev.service.bundle/Contents/MacOS/clash-verge-service".to_owned(),
-            "clash-verge-service".into(),
-            "/tmp/clash-verge-service".into(),
+            "/Library/PrivilegedHelperTools/io.github.jchenio.flux.service.bundle/Contents/MacOS/flux-service".to_owned(),
+            "flux-service".into(),
+            "/tmp/flux-service".into(),
         ] {
             let refusal = require_no_unix_core_processes(&residual, true).expect_err("residual helper must block");
             assert!(
@@ -611,15 +611,15 @@ mod tests {
             );
         }
         for residual in [
-            "/tmp/verge-mihomo\nclash-verge-service".to_owned(),
-            "/Library/Application Support/clash-verge-service/cores/verge-mihomo".to_owned(),
+            "/tmp/flux-core\nflux-service".to_owned(),
+            "/Library/Application Support/flux-service/cores/flux-core".to_owned(),
         ] {
             assert!(
                 require_no_unix_core_processes(&residual, true).is_err(),
                 "residual state must remain blocked: {residual}"
             );
         }
-        assert!(require_no_unix_core_processes("clash-verge-service", false).is_ok());
+        assert!(require_no_unix_core_processes("flux-service", false).is_ok());
         Ok(())
     }
 

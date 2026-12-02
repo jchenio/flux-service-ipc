@@ -25,9 +25,9 @@ use std::time::{Duration, Instant};
 
 fn bundled_service_binary() -> Result<PathBuf, Error> {
     let source = std::env::current_exe()?.with_file_name(if cfg!(windows) {
-        "clash-verge-service.exe"
+        "flux-service.exe"
     } else {
-        "clash-verge-service"
+        "flux-service"
     });
     let metadata = std::fs::symlink_metadata(&source)
         .with_context(|| format!("failed to inspect bundled service binary {source:?}"))?;
@@ -81,9 +81,9 @@ fn stage_binary(source: &Path, target: &Path) -> Result<PathBuf, Error> {
     let parent = target.parent().context("protected target has no parent")?;
     std::fs::create_dir_all(parent).with_context(|| format!("failed to create protected directory {parent:?}"))?;
     let staged = target.with_extension(if cfg!(windows) {
-        format!("exe.{}", clash_verge_service_ipc::CORE_STAGING_EXTENSION)
+        format!("exe.{}", flux_service_ipc::CORE_STAGING_EXTENSION)
     } else {
-        clash_verge_service_ipc::CORE_STAGING_EXTENSION.to_owned()
+        flux_service_ipc::CORE_STAGING_EXTENSION.to_owned()
     });
     remove_ordinary_file_if_exists(&staged)?;
 
@@ -120,7 +120,7 @@ fn stage_binary(source: &Path, target: &Path) -> Result<PathBuf, Error> {
 }
 
 /// Allowlist for auto-staging; excludes other executables shipped beside the installer.
-const BUNDLED_CORE_NAMES: [&str; 2] = ["verge-mihomo", "verge-mihomo-alpha"];
+const BUNDLED_CORE_NAMES: [&str; 2] = ["flux-core", "flux-core-alpha"];
 
 fn core_file_name(stem: &str) -> String {
     if cfg!(windows) {
@@ -140,8 +140,8 @@ fn validate_core_candidate(
         bail!("core candidate is not an ordinary file: {source:?}");
     }
     if Path::new(name).extension().is_some_and(|extension| {
-        extension.eq_ignore_ascii_case(clash_verge_service_ipc::CORE_STAGING_EXTENSION)
-            || extension.eq_ignore_ascii_case(clash_verge_service_ipc::CORE_DISPLACED_EXTENSION)
+        extension.eq_ignore_ascii_case(flux_service_ipc::CORE_STAGING_EXTENSION)
+            || extension.eq_ignore_ascii_case(flux_service_ipc::CORE_DISPLACED_EXTENSION)
     }) {
         bail!("core name {name:?} collides with an installer bookkeeping suffix and could never be run");
     }
@@ -222,8 +222,8 @@ fn sweep_core_bookkeeping_leftovers(cores: &Path) {
     for entry in entries.flatten() {
         let path = entry.path();
         let is_leftover = path.extension().is_some_and(|extension| {
-            extension.eq_ignore_ascii_case(clash_verge_service_ipc::CORE_STAGING_EXTENSION)
-                || extension.eq_ignore_ascii_case(clash_verge_service_ipc::CORE_DISPLACED_EXTENSION)
+            extension.eq_ignore_ascii_case(flux_service_ipc::CORE_STAGING_EXTENSION)
+                || extension.eq_ignore_ascii_case(flux_service_ipc::CORE_DISPLACED_EXTENSION)
         }) && entry.file_type().is_ok_and(|file_type| file_type.is_file());
         if is_leftover && let Err(error) = std::fs::remove_file(&path) {
             eprintln!("Could not remove leftover {}: {error}", path.display());
@@ -369,7 +369,7 @@ fn prepare_requested_cores(requested: &mut [CoreInstallRequest]) -> Result<(), E
         // The destination name was fixed before resolving links in the source path.
         if request.sha256.is_none() {
             request.source =
-                clash_verge_service_ipc::require_trusted_core_source(&request.source).with_context(|| {
+                flux_service_ipc::require_trusted_core_source(&request.source).with_context(|| {
                     format!(
                         "core source {:?} sits where unprivileged accounts can write; pass --sha256 <digest \
                      of the downloaded bytes> so the copy can be verified",
@@ -395,7 +395,7 @@ fn install_service_cores(requested: &[CoreInstallRequest]) -> Result<(), Error> 
     }
     // An explicit list replaces bundle discovery; omitted cores are left untouched.
     // Publication is per file, so a later failure does not roll back earlier copies.
-    let cores = clash_verge_service_ipc::prepare_core_install_directory()?;
+    let cores = flux_service_ipc::prepare_core_install_directory()?;
     sweep_core_bookkeeping_leftovers(&cores);
     let installed = publish_requested_cores(&cores, requested).context(
         "explicit core installation did not finish; earlier cores may already be installed; rerun the installer to complete installation",
@@ -427,7 +427,7 @@ fn install_bundled_cores() -> Result<(), Error> {
         roots.push(bundle.join("Contents").join("MacOS"));
     }
 
-    let cores = clash_verge_service_ipc::prepare_core_install_directory()?;
+    let cores = flux_service_ipc::prepare_core_install_directory()?;
     sweep_core_bookkeeping_leftovers(&cores);
     let mut seen: Vec<String> = Vec::new();
     for root in roots {
@@ -439,7 +439,7 @@ fn install_bundled_cores() -> Result<(), Error> {
             }
             seen.push(name.clone());
             // Auto-staging requires a protected source; copy the canonical path that passed validation.
-            let source = match clash_verge_service_ipc::require_trusted_core_source(&candidate) {
+            let source = match flux_service_ipc::require_trusted_core_source(&candidate) {
                 Ok(canonical) => canonical,
                 Err(reason) => {
                     eprintln!(
@@ -535,13 +535,13 @@ fn publish_staged_binary(staged: &Path, target: &Path) -> Result<(), Error> {
 
         let Err(direct_error) = move_over(staged, target) else {
             // A displaced sibling from an earlier fallback publish may still be lying around.
-            let _ = std::fs::remove_file(target.with_extension(clash_verge_service_ipc::CORE_DISPLACED_EXTENSION));
+            let _ = std::fs::remove_file(target.with_extension(flux_service_ipc::CORE_DISPLACED_EXTENSION));
             return Ok(());
         };
 
         // Windows can rename a running executable but cannot overwrite it.
         // Displace it to a non-runnable name for cleanup on a later install.
-        let displaced = target.with_extension(clash_verge_service_ipc::CORE_DISPLACED_EXTENSION);
+        let displaced = target.with_extension(flux_service_ipc::CORE_DISPLACED_EXTENSION);
         if move_over(target, &displaced).is_err() {
             return Err(direct_error).with_context(|| format!("failed to publish {staged:?} at {target:?}"));
         }
@@ -574,7 +574,7 @@ fn wait_for_service_ready() -> Result<(), Error> {
         .build()
         .context("failed to create service readiness runtime")?;
     runtime.block_on(async {
-        clash_verge_service_ipc::set_config(Some(clash_verge_service_ipc::IpcConfig {
+        flux_service_ipc::set_config(Some(flux_service_ipc::IpcConfig {
             default_timeout: Duration::from_millis(250),
             max_retries: 1,
             retry_delay: Duration::from_millis(25),
@@ -583,12 +583,12 @@ fn wait_for_service_ready() -> Result<(), Error> {
 
         let deadline = Instant::now() + READY_TIMEOUT;
         let result = loop {
-            if let Ok(response) = clash_verge_service_ipc::get_version().await
+            if let Ok(response) = flux_service_ipc::get_version().await
                 && response.code == 0
                 && response.data.is_some_and(|info| {
                     info.supports_client(
-                        clash_verge_service_ipc::ProtocolVersion::current(),
-                        clash_verge_service_ipc::MIN_REQUIRED_SERVICE_REVISION,
+                        flux_service_ipc::ProtocolVersion::current(),
+                        flux_service_ipc::MIN_REQUIRED_SERVICE_REVISION,
                     )
                 })
             {
@@ -602,14 +602,14 @@ fn wait_for_service_ready() -> Result<(), Error> {
             tokio::time::sleep(READY_INTERVAL).await;
         };
 
-        clash_verge_service_ipc::set_config(None).await;
+        flux_service_ipc::set_config(None).await;
         result
     })
 }
 
 #[cfg(target_os = "macos")]
 fn launchd_service_target() -> String {
-    format!("system/{}", clash_verge_service_ipc::MACOS_SERVICE_ID)
+    format!("system/{}", flux_service_ipc::MACOS_SERVICE_ID)
 }
 
 #[cfg(any(target_os = "macos", test))]
@@ -739,7 +739,7 @@ fn set_macos_permissions(path: &Path, mode: u32) -> Result<(), Error> {
 
 #[cfg(target_os = "macos")]
 fn main() -> Result<(), Error> {
-    if clash_verge_service_ipc::management::prepare_install_if_requested()? {
+    if flux_service_ipc::management::prepare_install_if_requested()? {
         return Ok(());
     }
     if run_maintenance_if_requested()? {
@@ -757,13 +757,13 @@ fn main() -> Result<(), Error> {
     let service_binary_path = bundled_service_binary()?;
 
     let bundle_path = PathBuf::from("/Library/PrivilegedHelperTools")
-        .join(format!("{}.bundle", clash_verge_service_ipc::MACOS_SERVICE_ID));
+        .join(format!("{}.bundle", flux_service_ipc::MACOS_SERVICE_ID));
     let contents_path = bundle_path.join("Contents");
     let macos_path = contents_path.join("MacOS");
 
     std::fs::create_dir_all(&macos_path).map_err(|e| anyhow::anyhow!("Failed to create bundle directories: {}", e))?;
 
-    let target_binary_path = macos_path.join("clash-verge-service");
+    let target_binary_path = macos_path.join("flux-service");
     let staged = stage_binary(&service_binary_path, &target_binary_path)?;
 
     let info_plist_path = contents_path.join("Info.plist");
@@ -773,19 +773,19 @@ fn main() -> Result<(), Error> {
         std::fs::create_dir(&plist_dir).map_err(|e| anyhow::anyhow!("Failed to create plist directory: {}", e))?;
     }
 
-    let plist_file = plist_dir.join(format!("{}.plist", clash_verge_service_ipc::MACOS_SERVICE_ID));
+    let plist_file = plist_dir.join(format!("{}.plist", flux_service_ipc::MACOS_SERVICE_ID));
 
     let launchd_plist_content = format!(
         include_str!("../../resources/launchd.plist.tmpl"),
         group_name = group_name,
-        service_id = clash_verge_service_ipc::MACOS_SERVICE_ID,
-        app_bundle_id = clash_verge_service_ipc::MACOS_APP_BUNDLE_ID,
+        service_id = flux_service_ipc::MACOS_SERVICE_ID,
+        app_bundle_id = flux_service_ipc::MACOS_APP_BUNDLE_ID,
         service_binary = target_binary_path.to_string_lossy(),
     );
     let info_plist_content = format!(
         include_str!("../../resources/info.plist.tmpl"),
-        display_name = clash_verge_service_ipc::SERVICE_DISPLAY_NAME,
-        service_id = clash_verge_service_ipc::MACOS_SERVICE_ID,
+        display_name = flux_service_ipc::SERVICE_DISPLAY_NAME,
+        service_id = flux_service_ipc::MACOS_SERVICE_ID,
     );
     let plist_path = plist_file.to_string_lossy().into_owned();
 
@@ -815,7 +815,7 @@ fn main() -> Result<(), Error> {
     run_command("launchctl", &["bootstrap", "system", &plist_path], debug)?;
     run_command(
         "launchctl",
-        &["start", clash_verge_service_ipc::MACOS_SERVICE_ID],
+        &["start", flux_service_ipc::MACOS_SERVICE_ID],
         debug,
     )?;
     wait_for_service_ready()?;
@@ -826,7 +826,7 @@ fn main() -> Result<(), Error> {
 
 #[cfg(target_os = "linux")]
 fn main() -> Result<(), Error> {
-    if clash_verge_service_ipc::management::prepare_install_if_requested()? {
+    if flux_service_ipc::management::prepare_install_if_requested()? {
         return Ok(());
     }
     if run_maintenance_if_requested()? {
@@ -841,15 +841,15 @@ fn main() -> Result<(), Error> {
     let group = resolve_service_group_name()?;
     let debug = options.debug;
     let source = bundled_service_binary()?;
-    let install_dir = clash_verge_service_ipc::prepare_service_install_directory()?;
-    let target = install_dir.join("clash-verge-service");
+    let install_dir = flux_service_ipc::prepare_service_install_directory()?;
+    let target = install_dir.join("flux-service");
     let staged = stage_binary(&source, &target)?;
-    let unit_name = format!("{}.service", clash_verge_service_ipc::SERVICE_SLUG);
+    let unit_name = format!("{}.service", flux_service_ipc::SERVICE_SLUG);
     let unit_path = PathBuf::from("/etc/systemd/system").join(&unit_name);
     let openrc = shared::openrc_booted();
 
     if openrc {
-        let _ = run_command("rc-service", &[clash_verge_service_ipc::SERVICE_SLUG, "stop"], debug);
+        let _ = run_command("rc-service", &[flux_service_ipc::SERVICE_SLUG, "stop"], debug);
     } else {
         let _ = run_command("systemctl", &["stop", &unit_name], debug);
     }
@@ -868,7 +868,7 @@ fn main() -> Result<(), Error> {
         include_str!("../../resources/systemd_service_unit.tmpl"),
         exec_start = target.to_string_lossy(),
         group = group,
-        runtime_directory = clash_verge_service_ipc::SERVICE_SLUG,
+        runtime_directory = flux_service_ipc::SERVICE_SLUG,
     );
 
     let mut unit_file =
@@ -910,16 +910,16 @@ fn install_openrc_service(target: &Path, group: &str, debug: bool) -> Result<(),
     drop(file);
 
     if !Path::new("/etc/runlevels/default")
-        .join(clash_verge_service_ipc::SERVICE_SLUG)
+        .join(flux_service_ipc::SERVICE_SLUG)
         .exists()
     {
         run_command(
             "rc-update",
-            &["add", clash_verge_service_ipc::SERVICE_SLUG, "default"],
+            &["add", flux_service_ipc::SERVICE_SLUG, "default"],
             debug,
         )?;
     }
-    run_command("rc-service", &[clash_verge_service_ipc::SERVICE_SLUG, "restart"], debug)
+    run_command("rc-service", &[flux_service_ipc::SERVICE_SLUG, "restart"], debug)
 }
 
 #[cfg(windows)]
@@ -932,7 +932,7 @@ fn main() -> anyhow::Result<()> {
     use std::ffi::{OsStr, OsString};
     use std::{thread, time::Duration};
 
-    if clash_verge_service_ipc::management::prepare_install_if_requested()? {
+    if flux_service_ipc::management::prepare_install_if_requested()? {
         return Ok(());
     }
     if run_maintenance_if_requested()? {
@@ -951,15 +951,15 @@ fn main() -> anyhow::Result<()> {
         );
     }
     let source = bundled_service_binary()?;
-    let install_dir = clash_verge_service_ipc::prepare_service_install_directory()?;
-    let target = install_dir.join("clash-verge-service.exe");
+    let install_dir = flux_service_ipc::prepare_service_install_directory()?;
+    let target = install_dir.join("flux-service.exe");
     let staged = stage_binary(&source, &target)?;
 
     let manager_access = ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE;
     let service_manager = ServiceManager::local_computer(None::<&str>, manager_access)?;
     let service_info = ServiceInfo {
-        name: OsString::from(clash_verge_service_ipc::WINDOWS_SERVICE_NAME),
-        display_name: OsString::from(clash_verge_service_ipc::SERVICE_DISPLAY_NAME),
+        name: OsString::from(flux_service_ipc::WINDOWS_SERVICE_NAME),
+        display_name: OsString::from(flux_service_ipc::SERVICE_DISPLAY_NAME),
         service_type: ServiceType::OWN_PROCESS,
         start_type: ServiceStartType::AutoStart,
         error_control: ServiceErrorControl::Normal,
@@ -975,7 +975,7 @@ fn main() -> anyhow::Result<()> {
         | ServiceAccess::START
         | ServiceAccess::STOP
         | ServiceAccess::CHANGE_CONFIG;
-    match service_manager.open_service(clash_verge_service_ipc::WINDOWS_SERVICE_NAME, service_access) {
+    match service_manager.open_service(flux_service_ipc::WINDOWS_SERVICE_NAME, service_access) {
         Ok(service) => {
             const ERROR_SERVICE_NOT_ACTIVE: i32 = 1062;
             let status = service.query_status()?;
@@ -991,7 +991,7 @@ fn main() -> anyhow::Result<()> {
                     &source,
                     &target,
                     &options.cores,
-                    &clash_verge_service_ipc::service_paths()?.core_dir(),
+                    &flux_service_ipc::service_paths()?.core_dir(),
                 )?
             {
                 service.start(&Vec::<&OsStr>::new())?;
@@ -1041,7 +1041,7 @@ fn main() -> anyhow::Result<()> {
     let start_access = ServiceAccess::CHANGE_CONFIG | ServiceAccess::START;
     let service = service_manager.create_service(&service_info, start_access)?;
 
-    service.set_description("Clash Verge Service helps to launch Clash Core")?;
+    service.set_description("Flux Service helps to launch Flux Core")?;
     configure_windows_service_recovery(&service)?;
     service.start(&Vec::<&OsStr>::new())?;
     wait_for_service_ready()?;
@@ -1109,7 +1109,7 @@ mod install_core_tests {
         let root = scratch("ensure payload")?;
         let source = root.join("bundled-service");
         let target = root.join("installed-service");
-        let core = root.join(super::core_file_name("verge-mihomo"));
+        let core = root.join(super::core_file_name("flux-core"));
         std::fs::write(&source, b"service")?;
         std::fs::write(&target, b"service")?;
         std::fs::write(&core, b"core")?;
@@ -1142,8 +1142,8 @@ mod install_core_tests {
     #[test]
     fn combined_install_publishes_both_attested_cores_from_a_writable_directory() -> anyhow::Result<()> {
         let root = scratch("scoop install")?;
-        let stable = root.join(super::core_file_name("verge-mihomo"));
-        let alpha = root.join(super::core_file_name("verge-mihomo-alpha"));
+        let stable = root.join(super::core_file_name("flux-core"));
+        let alpha = root.join(super::core_file_name("flux-core-alpha"));
         std::fs::write(&stable, b"stable core")?;
         std::fs::write(&alpha, b"alpha core")?;
         let mut options = combined_options(&[stable, alpha])?;
@@ -1160,8 +1160,8 @@ mod install_core_tests {
     #[test]
     fn combined_install_preflight_rejects_a_missing_or_mismatched_second_core() -> anyhow::Result<()> {
         let root = scratch("preflight")?;
-        let stable = root.join(super::core_file_name("verge-mihomo"));
-        let alpha = root.join(super::core_file_name("verge-mihomo-alpha"));
+        let stable = root.join(super::core_file_name("flux-core"));
+        let alpha = root.join(super::core_file_name("flux-core-alpha"));
         std::fs::write(&stable, b"stable core")?;
         std::fs::write(&alpha, b"alpha core")?;
         let mut options = combined_options(&[stable, alpha.clone()])?;
@@ -1179,7 +1179,7 @@ mod install_core_tests {
     #[test]
     fn explicit_core_failure_after_preflight_does_not_accept_the_previous_copy() -> anyhow::Result<()> {
         let root = scratch("changed-after-preflight")?;
-        let source = root.join(super::core_file_name("verge-mihomo"));
+        let source = root.join(super::core_file_name("flux-core"));
         let previous = root.join("cores").join(source.file_name().unwrap());
         std::fs::write(&source, b"new core")?;
         std::fs::write(&previous, b"old core")?;
@@ -1197,7 +1197,7 @@ mod install_core_tests {
     #[test]
     fn publishes_the_bytes_and_stamps_the_source_modified_time() -> anyhow::Result<()> {
         let root = scratch("stamp")?;
-        let source = root.join("verge-mihomo");
+        let source = root.join("flux-core");
         std::fs::write(&source, b"core bytes")?;
         std::fs::OpenOptions::new()
             .write(true)
@@ -1224,7 +1224,7 @@ mod install_core_tests {
     #[test]
     fn a_wrong_attestation_publishes_nothing() -> anyhow::Result<()> {
         let root = scratch("attestation")?;
-        let source = root.join("verge-mihomo");
+        let source = root.join("flux-core");
         std::fs::write(&source, b"core bytes")?;
 
         let error = install_core(
@@ -1247,7 +1247,7 @@ mod install_core_tests {
     #[test]
     fn an_unchanged_core_is_recognized_without_republishing() -> anyhow::Result<()> {
         let root = scratch("idempotent")?;
-        let source = root.join("verge-mihomo");
+        let source = root.join("flux-core");
         std::fs::write(&source, b"core bytes")?;
         let cores = root.join("cores");
 
@@ -1285,7 +1285,7 @@ mod install_core_tests {
     #[test]
     fn a_core_named_like_a_bookkeeping_leftover_is_refused() -> anyhow::Result<()> {
         let root = scratch("bookkeeping-name")?;
-        for name in ["verge-mihomo.next", "verge-mihomo.old"] {
+        for name in ["flux-core.next", "flux-core.old"] {
             let source = root.join(name);
             std::fs::write(&source, b"core bytes")?;
 
@@ -1314,7 +1314,7 @@ mod core_install_argument_tests {
             [
                 "--install-service",
                 "--install-core",
-                "/dl/verge-mihomo",
+                "/dl/flux-core",
                 "--sha256",
                 &"ab".repeat(32),
             ]
@@ -1350,7 +1350,7 @@ mod core_install_argument_tests {
         let digest = "ab".repeat(32);
         let requests = parse(&[
             "--install-core",
-            "/dl/verge-mihomo",
+            "/dl/flux-core",
             "--sha256",
             &digest,
             "--install-core",
@@ -1358,7 +1358,7 @@ mod core_install_argument_tests {
         ])?;
 
         assert_eq!(requests.len(), 2);
-        assert_eq!(requests[0].source, std::path::Path::new("/dl/verge-mihomo"));
+        assert_eq!(requests[0].source, std::path::Path::new("/dl/flux-core"));
         assert_eq!(requests[0].sha256, Some([0xab; 32]));
         assert_eq!(requests[1].sha256, None);
         Ok(())
@@ -1399,7 +1399,7 @@ mod tests {
     fn missing_launchd_service_skips_bootout() {
         let plan = classify_launchd_service_probe(
             Some(113),
-            "Could not find service \"io.github.clash-verge-rev.clash-verge-rev.service\" in domain for system",
+            "Could not find service \"io.github.jchenio.flux.service\" in domain for system",
         )
         .unwrap();
 

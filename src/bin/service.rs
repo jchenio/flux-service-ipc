@@ -1,7 +1,7 @@
 //! Cross-platform IPC daemon, run standalone or as a Windows service.
 
 use anyhow::Result;
-use clash_verge_service_ipc::{
+use flux_service_ipc::{
     acquire_service_owner, flush_service_log, init_service_logging, reconcile_service_startup, restore_desired_state,
     run_ipc_supervisor_until_shutdown,
 };
@@ -43,7 +43,7 @@ fn set_secure_process_umask() {
 #[cfg(windows)]
 fn main() -> Result<()> {
     init_service_logging();
-    if service_dispatcher::start(clash_verge_service_ipc::WINDOWS_SERVICE_NAME, ffi_service_main).is_err() {
+    if service_dispatcher::start(flux_service_ipc::WINDOWS_SERVICE_NAME, ffi_service_main).is_err() {
         info!("Not running as a service, starting in standalone mode.");
         let result = tokio::runtime::Runtime::new()
             .map_err(anyhow::Error::from)
@@ -84,7 +84,7 @@ fn run_service() -> platform_lib::Result<()> {
     };
 
     let status_handle =
-        service_control_handler::register(clash_verge_service_ipc::WINDOWS_SERVICE_NAME, event_handler)?;
+        service_control_handler::register(flux_service_ipc::WINDOWS_SERVICE_NAME, event_handler)?;
 
     status_handle.set_service_status(ServiceStatus {
         service_type: ServiceType::OWN_PROCESS,
@@ -160,7 +160,7 @@ fn run_service() -> platform_lib::Result<()> {
 
 async fn run_standalone() -> Result<()> {
     let pid = std::process::id();
-    info!("Clash Verge Service - Standalone Mode");
+    info!("Flux Service - Standalone Mode");
     info!("Current process PID: {}", pid);
 
     let Some(_owner_guard) = acquire_service_owner().await? else {

@@ -20,7 +20,7 @@ use crate::{
     AuthenticatedRequest, AuthenticatedSessionRequest, IPC_AUTH_EXPECT, IPC_PATH, IpcCommand,
     MIN_REQUIRED_SERVICE_REVISION, MacosProxyConfig, OwnerCredentials, OwnerSessionProof, ProtocolInfo,
     ProtocolVersion, ProxyApplyOutcome, RuntimeBundle, RuntimeFileOutcome, RuntimeFileRequest, ServiceStatusSnapshot,
-    StageRuntimeOutcome, StartClashRequest, StartClashResult, WriterConfig,
+    StageRuntimeOutcome, StartFluxRequest, StartFluxResult, WriterConfig,
     core::structure::{JsonConvert, Response},
 };
 
@@ -251,13 +251,13 @@ pub async fn is_reinstall_service_needed() -> bool {
         }
 }
 
-pub async fn start_clash(
+pub async fn start_flux(
     credentials: &OwnerCredentials,
-    body: &StartClashRequest,
-) -> Result<Response<StartClashResult>> {
+    body: &StartFluxRequest,
+) -> Result<Response<StartFluxResult>> {
     protected_call(
         Verb::Post,
-        IpcCommand::StartClash,
+        IpcCommand::StartFlux,
         credentials,
         None,
         body.clone(),
@@ -266,18 +266,18 @@ pub async fn start_clash(
     .await
 }
 
-pub async fn get_clash_logs(credentials: &OwnerCredentials) -> Result<Response<Vec<String>>> {
-    protected_call(Verb::Get, IpcCommand::GetClashLogs, credentials, None, (), None).await
+pub async fn get_flux_logs(credentials: &OwnerCredentials) -> Result<Response<Vec<String>>> {
+    protected_call(Verb::Get, IpcCommand::GetFluxLogs, credentials, None, (), None).await
 }
 
-pub async fn get_clash_log_snapshot(credentials: &OwnerCredentials) -> Result<Response<String>> {
-    protected_call(Verb::Get, IpcCommand::GetClashLogSnapshot, credentials, None, (), None).await
+pub async fn get_flux_log_snapshot(credentials: &OwnerCredentials) -> Result<Response<String>> {
+    protected_call(Verb::Get, IpcCommand::GetFluxLogSnapshot, credentials, None, (), None).await
 }
 
-pub async fn stop_clash(credentials: &OwnerCredentials, session: &OwnerSessionProof) -> Result<Response<()>> {
+pub async fn stop_flux(credentials: &OwnerCredentials, session: &OwnerSessionProof) -> Result<Response<()>> {
     protected_call(
         Verb::Delete,
-        IpcCommand::StopClash,
+        IpcCommand::StopFlux,
         credentials,
         Some(session),
         (),

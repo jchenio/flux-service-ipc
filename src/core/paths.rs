@@ -183,13 +183,13 @@ fn runtime_dir() -> PathBuf {
     Path::new(crate::IPC_PATH)
         .parent()
         .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("/run/clash-verge-service"))
+        .unwrap_or_else(|| PathBuf::from("/run/flux-service"))
 }
 
 fn persistent_state_dir() -> std::io::Result<PathBuf> {
     #[cfg(feature = "test")]
     {
-        Ok(std::env::temp_dir().join("clash-verge-service-ipc-test-state"))
+        Ok(std::env::temp_dir().join("flux-service-ipc-test-state"))
     }
 
     // A root launchd daemon needs stable system state independent of unreliable HOME/XDG values
@@ -211,14 +211,14 @@ fn persistent_state_dir() -> std::io::Result<PathBuf> {
 }
 
 #[cfg(unix)]
-pub(crate) fn unix_mihomo_ipc_path(runtime_root: &Path, uid: u32) -> PathBuf {
+pub(crate) fn unix_flux_core_ipc_path(runtime_root: &Path, uid: u32) -> PathBuf {
     runtime_root
         .join("users")
         .join(uid.to_string())
-        .join("verge-mihomo.sock")
+        .join("flux-core.sock")
 }
 
-pub fn mihomo_ipc_path(identity: &OwnerIdentity) -> String {
+pub fn flux_core_ipc_path(identity: &OwnerIdentity) -> String {
     match identity {
         OwnerIdentity::Unix { uid: _uid, .. } => {
             #[cfg(windows)]
@@ -228,17 +228,17 @@ pub fn mihomo_ipc_path(identity: &OwnerIdentity) -> String {
                 } else {
                     crate::CHANNEL_IDENTITY.id
                 };
-                format!(r"\\.\pipe\verge-mihomo-{}-{}", channel_id, owner_key(identity))
+                format!(r"\\.\pipe\flux-core-{}-{}", channel_id, owner_key(identity))
             }
 
             #[cfg(unix)]
             {
                 #[cfg(feature = "test")]
-                let runtime_root = PathBuf::from("/tmp/clash-verge-service-ipc-test");
+                let runtime_root = PathBuf::from("/tmp/flux-service-ipc-test");
                 #[cfg(not(feature = "test"))]
                 let runtime_root = runtime_dir();
 
-                unix_mihomo_ipc_path(&runtime_root, *_uid)
+                unix_flux_core_ipc_path(&runtime_root, *_uid)
                     .to_string_lossy()
                     .into_owned()
             }
@@ -249,7 +249,7 @@ pub fn mihomo_ipc_path(identity: &OwnerIdentity) -> String {
             } else {
                 crate::CHANNEL_IDENTITY.id
             };
-            format!(r"\\.\pipe\verge-mihomo-{}-{}", channel_id, owner_key(identity))
+            format!(r"\\.\pipe\flux-core-{}-{}", channel_id, owner_key(identity))
         }
     }
 }
@@ -258,19 +258,19 @@ pub fn mihomo_ipc_path(identity: &OwnerIdentity) -> String {
 mod tests {
     use super::service_paths;
     #[cfg(unix)]
-    use super::unix_mihomo_ipc_path;
+    use super::unix_flux_core_ipc_path;
     use crate::OwnerIdentity;
     #[cfg(unix)]
     use std::path::Path;
 
     #[cfg(unix)]
     #[test]
-    fn unix_mihomo_ipc_path_is_owner_scoped_and_below_sun_path_limit() {
-        let path = unix_mihomo_ipc_path(Path::new("/var/run/clash-verge-service"), 501);
+    fn unix_flux_core_ipc_path_is_owner_scoped_and_below_sun_path_limit() {
+        let path = unix_flux_core_ipc_path(Path::new("/var/run/flux-service"), 501);
 
         assert_eq!(
             path,
-            Path::new("/var/run/clash-verge-service/users/501/verge-mihomo.sock")
+            Path::new("/var/run/flux-service/users/501/flux-core.sock")
         );
         assert!(path.as_os_str().as_encoded_bytes().len() < 104);
     }
@@ -293,12 +293,12 @@ mod tests {
 
     #[cfg(all(windows, feature = "test"))]
     #[test]
-    fn windows_test_mihomo_pipe_does_not_use_a_production_namespace() {
-        let path = super::mihomo_ipc_path(&OwnerIdentity::Windows {
+    fn windows_test_flux_core_pipe_does_not_use_a_production_namespace() {
+        let path = super::flux_core_ipc_path(&OwnerIdentity::Windows {
             sid: "S-1-5-21-1-2-3-1001".to_owned(),
         });
 
-        assert!(path.starts_with(r"\\.\pipe\verge-mihomo-test-"));
-        assert!(!path.contains("verge-mihomo-production"));
+        assert!(path.starts_with(r"\\.\pipe\flux-core-test-"));
+        assert!(!path.contains("flux-core-production"));
     }
 }

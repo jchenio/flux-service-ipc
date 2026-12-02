@@ -3,7 +3,7 @@ use crate::core::logger::set_or_update_writer;
 use crate::core::manager::CORE_MANAGER;
 use crate::core::paths::service_paths;
 use crate::core::state::set_core_lifecycle_state;
-use crate::{ClashConfig, OwnerIdentity, ServiceErrorCode, ServiceLifecycleState, WriterConfig};
+use crate::{FluxConfig, OwnerIdentity, ServiceErrorCode, ServiceLifecycleState, WriterConfig};
 use anyhow::{Context, Result};
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
@@ -20,7 +20,7 @@ static STATE_FILE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct DesiredState {
     pub core_should_be_running: bool,
-    pub last_clash_config: Option<ClashConfig>,
+    pub last_flux_config: Option<FluxConfig>,
     pub last_writer_config: Option<WriterConfig>,
     pub generation: u64,
     pub updated_at: u64,
@@ -93,10 +93,10 @@ pub async fn load_owner_desired_state(owner_key: &str) -> Result<DesiredState> {
     Ok(read_owner_desired_state_resilient(&path).await)
 }
 
-pub async fn persist_owner_core_started(owner: &AuthenticatedOwner, config: &ClashConfig) -> Result<DesiredState> {
+pub async fn persist_owner_core_started(owner: &AuthenticatedOwner, config: &FluxConfig) -> Result<DesiredState> {
     update_owner_desired_state(&owner.key, |state| {
         state.core_should_be_running = true;
-        state.last_clash_config = Some(config.clone());
+        state.last_flux_config = Some(config.clone());
         state.last_writer_config = Some(config.log_config.clone());
     })
     .await
@@ -116,8 +116,8 @@ pub async fn persist_owner_core_stopped_by_key(owner_key: &str) -> Result<Desire
 pub async fn persist_owner_writer_config(owner: &AuthenticatedOwner, config: &WriterConfig) -> Result<DesiredState> {
     update_owner_desired_state(&owner.key, |state| {
         state.last_writer_config = Some(config.clone());
-        if let Some(clash_config) = state.last_clash_config.as_mut() {
-            clash_config.log_config = config.clone();
+        if let Some(flux_config) = state.last_flux_config.as_mut() {
+            flux_config.log_config = config.clone();
         }
     })
     .await
@@ -254,12 +254,12 @@ pub async fn restore_desired_state() -> Result<()> {
         return Ok(());
     }
 
-    let Some(mut config) = state.last_clash_config else {
+    let Some(mut config) = state.last_flux_config else {
         let proxy_result = CORE_MANAGER.lock().await.proxy_scope().finish().await;
         persist_owner_core_stopped_by_key(&active_owner.owner_key).await?;
         set_core_lifecycle_state(ServiceLifecycleState::Fatal);
         proxy_result.context("missing core configuration; proxy cleanup remains pending")?;
-        anyhow::bail!("desired state requests core restore but has no ClashConfig");
+        anyhow::bail!("desired state requests core restore but has no FluxConfig");
     };
 
     if let Some(writer_config) = state.last_writer_config {
@@ -320,8 +320,8 @@ async fn backup_legacy_desired_states() {
     let legacy_files = legacy_files
         .into_iter()
         .chain([
-            std::path::PathBuf::from("/var/lib/clash-verge-service/desired-state.json"),
-            std::path::PathBuf::from("/var/root/.local/state/clash-verge-service/desired-state.json"),
+            std::path::PathBuf::from("/var/lib/flux-service/desired-state.json"),
+            std::path::PathBuf::from("/var/root/.local/state/flux-service/desired-state.json"),
         ])
         .collect::<Vec<_>>();
 
@@ -526,7 +526,7 @@ mod owner_tests {
         let error = tokio::time::timeout(std::time::Duration::from_secs(3), restore_desired_state())
             .await?
             .unwrap_err();
-        assert!(error.to_string().contains("no ClashConfig"));
+        assert!(error.to_string().contains("no FluxConfig"));
         assert!(!load_owner_desired_state(&owner.key).await?.core_should_be_running);
         let status = crate::core::status::service_status_snapshot(&owner).await?;
         assert!(!status.desired_core_should_be_running);
@@ -563,7 +563,7 @@ mod owner_tests {
         write_json_atomic,
     };
     use crate::core::auth::AuthenticatedOwner;
-    use crate::{ClashConfig, CoreConfig, OwnerIdentity};
+    use crate::{FluxConfig, CoreConfig, OwnerIdentity};
     use serial_test::serial;
 
     fn test_owner(uid: u32) -> AuthenticatedOwner {
@@ -580,9 +580,9 @@ mod owner_tests {
         let owner = test_owner(90_019);
         let directory = std::env::temp_dir().join(format!("missing-core-restore-{}", std::process::id()));
         std::fs::create_dir_all(&directory)?;
-        let config = ClashConfig {
+        let config = FluxConfig {
             core_config: CoreConfig {
-                core_path: "/missing/verge-mihomo".into(),
+                core_path: "/missing/flux-core".into(),
                 core_ipc_path: directory.join("core.sock").to_string_lossy().into_owned(),
                 ..Default::default()
             },
@@ -621,7 +621,7 @@ mod owner_tests {
     async fn desired_state_is_scoped_by_owner_key() -> anyhow::Result<()> {
         let owner_a = test_owner(90_001);
         let owner_b = test_owner(90_002);
-        let config = ClashConfig {
+        let config = FluxConfig {
             core_config: CoreConfig {
                 core_path: "/tmp/mock-core-a".to_string(),
                 ..Default::default()
@@ -733,7 +733,7 @@ mod owner_tests {
         let damaged = b"\0damaged-json";
         std::fs::write(&path, damaged)?;
 
-        let state = persist_owner_core_started(&owner, &ClashConfig::default()).await?;
+        let state = persist_owner_core_started(&owner, &FluxConfig::default()).await?;
 
         assert!(state.core_should_be_running);
         assert!(load_owner_desired_state(&owner.key).await?.core_should_be_running);
@@ -766,7 +766,7 @@ mod owner_tests {
         let state = load_owner_desired_state(&owner.key).await?;
 
         assert!(!state.core_should_be_running);
-        assert!(state.last_clash_config.is_none());
+        assert!(state.last_flux_config.is_none());
         assert!(!path.exists());
         let backup = std::fs::read_dir(&owner_root)?
             .filter_map(|entry| entry.ok())
@@ -790,7 +790,7 @@ mod owner_tests {
         let _ = std::fs::remove_dir_all(&owner_root);
         std::fs::create_dir_all(owner_root.join("desired-state.json"))?;
 
-        let state = persist_owner_core_started(&owner, &ClashConfig::default()).await?;
+        let state = persist_owner_core_started(&owner, &FluxConfig::default()).await?;
 
         assert!(state.core_should_be_running);
         assert!(owner_root.join("desired-state.json").is_dir());

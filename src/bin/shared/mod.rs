@@ -3,7 +3,7 @@
 use anyhow::Error;
 
 pub(crate) fn repair_active_owner_state() -> Result<(), Error> {
-    if let Some(backup) = clash_verge_service_ipc::repair_active_owner_state()? {
+    if let Some(backup) = flux_service_ipc::repair_active_owner_state()? {
         eprintln!(
             "Quarantined corrupt active owner state at {backup:?}; the next start will establish a new owner session"
         );
@@ -11,12 +11,12 @@ pub(crate) fn repair_active_owner_state() -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn enter_repair_gate() -> Result<clash_verge_service_ipc::ServiceRepairGate, Error> {
-    match clash_verge_service_ipc::acquire_service_repair_gate()? {
+pub(crate) fn enter_repair_gate() -> Result<flux_service_ipc::ServiceRepairGate, Error> {
+    match flux_service_ipc::acquire_service_repair_gate()? {
         Some(gate) => Ok(gate),
         None => {
             eprintln!("Service repair is already in progress");
-            std::process::exit(clash_verge_service_ipc::REPAIR_IN_PROGRESS_EXIT_CODE);
+            std::process::exit(flux_service_ipc::REPAIR_IN_PROGRESS_EXIT_CODE);
         }
     }
 }
@@ -25,7 +25,7 @@ pub(crate) fn run_maintenance_if_requested() -> Result<bool, Error> {
     if !std::env::args_os().any(|argument| argument == "--cleanup-stale-owners") {
         return Ok(false);
     }
-    let removed = clash_verge_service_ipc::cleanup_stale_owner_state()?;
+    let removed = flux_service_ipc::cleanup_stale_owner_state()?;
     println!("Removed {} stale owner state directories", removed.len());
     Ok(true)
 }
@@ -34,12 +34,12 @@ pub(crate) fn run_maintenance_if_requested() -> Result<bool, Error> {
 pub fn uninstall_old_service() -> Result<(), Error> {
     use std::path::Path;
 
-    let target_binary_path = "/Library/PrivilegedHelperTools/io.github.clashverge.helper";
-    let plist_file = "/Library/LaunchDaemons/io.github.clashverge.helper.plist";
+    let target_binary_path = "/Library/PrivilegedHelperTools/io.github.jchenio.flux.helper";
+    let plist_file = "/Library/LaunchDaemons/io.github.jchenio.flux.helper.plist";
 
-    run_command("launchctl", &["stop", "io.github.clashverge.helper"], false)?;
+    run_command("launchctl", &["stop", "io.github.jchenio.flux.helper"], false)?;
     run_command("launchctl", &["bootout", "system", plist_file], false)?;
-    run_command("launchctl", &["disable", "system/io.github.clashverge.helper"], false)?;
+    run_command("launchctl", &["disable", "system/io.github.jchenio.flux.helper"], false)?;
 
     if Path::new(plist_file).exists() {
         std::fs::remove_file(plist_file).map_err(|e| anyhow::anyhow!("Failed to remove plist file: {}", e))?;
@@ -61,7 +61,7 @@ pub(crate) fn openrc_booted() -> bool {
 
 #[cfg(target_os = "linux")]
 pub(crate) fn openrc_script_path() -> std::path::PathBuf {
-    std::path::Path::new("/etc/init.d").join(clash_verge_service_ipc::SERVICE_SLUG)
+    std::path::Path::new("/etc/init.d").join(flux_service_ipc::SERVICE_SLUG)
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -106,7 +106,7 @@ pub(crate) fn core_firewall_rule_name(core: &std::path::Path) -> Result<String, 
     let name = core.file_name().context("core path has no file name")?;
     Ok(format!(
         "{} core ({})",
-        clash_verge_service_ipc::SERVICE_DISPLAY_NAME,
+        flux_service_ipc::SERVICE_DISPLAY_NAME,
         name.to_string_lossy()
     ))
 }

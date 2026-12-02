@@ -2,13 +2,13 @@
 
 use anyhow::Context as _;
 #[cfg(feature = "test")]
-use clash_verge_service_ipc::test_owner_credentials;
-use clash_verge_service_ipc::{
-    IpcConfig, MIN_REQUIRED_SERVICE_REVISION, OwnerSessionProof, ProtocolVersion, RuntimeBundle, StartClashRequest,
-    get_status, get_version, set_config, start_clash, stop_clash,
+use flux_service_ipc::test_owner_credentials;
+use flux_service_ipc::{
+    IpcConfig, MIN_REQUIRED_SERVICE_REVISION, OwnerSessionProof, ProtocolVersion, RuntimeBundle, StartFluxRequest,
+    get_status, get_version, set_config, start_flux, stop_flux,
 };
 #[cfg(not(feature = "test"))]
-use clash_verge_service_ipc::{OwnerCredentials, OwnerIdentity};
+use flux_service_ipc::{OwnerCredentials, OwnerIdentity};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use tokio::time::sleep;
@@ -100,9 +100,9 @@ async fn start_flow() -> anyhow::Result<()> {
         remote_providers: Vec::new(),
         core_path: mock_binary_path()?,
     };
-    let response = start_clash(
+    let response = start_flux(
         &owner_credentials()?,
-        &StartClashRequest {
+        &StartFluxRequest {
             runtime: config,
             proposed_session_token: session_token()?,
             macos_proxy: None,
@@ -122,7 +122,7 @@ async fn start_flow() -> anyhow::Result<()> {
 }
 
 async fn stop_flow() -> anyhow::Result<()> {
-    let response = stop_clash(&owner_credentials()?, &session_proof()?).await?;
+    let response = stop_flux(&owner_credentials()?, &session_proof()?).await?;
     if response.code != 0 {
         anyhow::bail!("service rejected Stop: {} ({})", response.message, response.code);
     }
@@ -172,7 +172,7 @@ async fn wait_ipc_ready() -> anyhow::Result<()> {
 }
 
 #[cfg(feature = "test")]
-fn owner_credentials() -> anyhow::Result<clash_verge_service_ipc::OwnerCredentials> {
+fn owner_credentials() -> anyhow::Result<flux_service_ipc::OwnerCredentials> {
     test_owner_credentials(&std::env::current_dir()?)
 }
 

@@ -3,9 +3,9 @@
 mod common;
 
 use anyhow::{Context as _, Result};
-use clash_verge_service_ipc::{
+use flux_service_ipc::{
     OwnerCredentials, OwnerSessionProof, RuntimeAsset, RuntimeBundle, StageRejection, StageRuntimeOutcome,
-    StartClashRequest, get_status, service_paths, stage_runtime, start_clash, stop_clash, test_owner_credentials,
+    StartFluxRequest, get_status, service_paths, stage_runtime, start_flux, stop_flux, test_owner_credentials,
 };
 use common::{start_server, stop_server};
 use serial_test::serial;
@@ -43,9 +43,9 @@ impl RunningCore {
         )?;
         let credentials = test_owner_credentials(&app_root)?;
         let token = "ab".repeat(32);
-        let response = start_clash(
+        let response = start_flux(
             &credentials,
-            &StartClashRequest {
+            &StartFluxRequest {
                 runtime: bundle(&app_root, "mode: rule\n"),
                 proposed_session_token: token.clone(),
                 macos_proxy: None,
@@ -78,7 +78,7 @@ impl RunningCore {
     }
 
     async fn shut_down(self) -> Result<()> {
-        let response = stop_clash(&self.credentials, &self.session).await?;
+        let response = stop_flux(&self.credentials, &self.session).await?;
         anyhow::ensure!(response.code == 0, "{}", response.message);
         std::fs::remove_dir_all(self.generation)?;
         std::fs::remove_dir_all(self.app_root)?;

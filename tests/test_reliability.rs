@@ -3,10 +3,10 @@
 mod common;
 
 use anyhow::{Context as _, Result};
-use clash_verge_service_ipc::{
-    CoreWatchdogTestConfig, OwnerSessionProof, RuntimeBundle, ServiceLifecycleState, StartClashRequest, connect,
+use flux_service_ipc::{
+    CoreWatchdogTestConfig, OwnerSessionProof, RuntimeBundle, ServiceLifecycleState, StartFluxRequest, connect,
     get_status, run_ipc_supervisor_until_shutdown, service_lifecycle_state, set_core_watchdog_config_for_tests,
-    start_clash, stop_clash, stop_ipc_server,
+    start_flux, stop_flux, stop_ipc_server,
 };
 use common::{start_server, stop_server, wait_until};
 use serial_test::serial;
@@ -39,7 +39,7 @@ async fn ipc_supervisor_restarts_a_stopped_listener() -> Result<()> {
 #[serial]
 async fn sidecar_probe_does_not_inherit_long_client_retries() -> Result<()> {
     let _ = stop_ipc_server().await;
-    clash_verge_service_ipc::set_config(Some(clash_verge_service_ipc::IpcConfig {
+    flux_service_ipc::set_config(Some(flux_service_ipc::IpcConfig {
         default_timeout: Duration::from_secs(1),
         max_retries: 20,
         retry_delay: Duration::from_millis(500),
@@ -47,10 +47,10 @@ async fn sidecar_probe_does_not_inherit_long_client_retries() -> Result<()> {
     .await;
     let result = tokio::time::timeout(
         Duration::from_secs(2),
-        clash_verge_service_ipc::execution::check_sidecar_available(),
+        flux_service_ipc::execution::check_sidecar_available(),
     )
     .await;
-    clash_verge_service_ipc::set_config(None).await;
+    flux_service_ipc::set_config(None).await;
     assert!(
         result.is_ok(),
         "Sidecar inspection inherited the client's long retry budget"
@@ -63,7 +63,7 @@ async fn sidecar_probe_does_not_inherit_long_client_retries() -> Result<()> {
 #[serial]
 async fn a_healthy_service_owner_prevents_a_second_instance() -> Result<()> {
     let _ = stop_ipc_server().await;
-    let owner = clash_verge_service_ipc::acquire_service_owner()
+    let owner = flux_service_ipc::acquire_service_owner()
         .await?
         .context("current process did not acquire the service owner lock")?;
     let server = start_server().await?;
@@ -101,9 +101,9 @@ async fn core_watchdog_stops_a_bounded_crash_loop() -> Result<()> {
     let server = start_server().await?;
     let credentials = common::owner_credentials();
     let token = "41".repeat(32);
-    let response = start_clash(
+    let response = start_flux(
         &credentials,
-        &StartClashRequest {
+        &StartFluxRequest {
             runtime: RuntimeBundle {
                 yaml: "mode: rule\n".to_owned(),
                 assets: Vec::new(),
@@ -138,7 +138,7 @@ async fn core_watchdog_stops_a_bounded_crash_loop() -> Result<()> {
             .is_some()
     );
 
-    assert_eq!(stop_clash(&credentials, &session).await?.code, 0);
+    assert_eq!(stop_flux(&credentials, &session).await?.code, 0);
     stop_server(server).await
 }
 
@@ -146,15 +146,15 @@ async fn core_watchdog_stops_a_bounded_crash_loop() -> Result<()> {
 #[tokio::test]
 #[serial]
 async fn desired_restore_recreates_the_volatile_owner_ipc_directory() -> Result<()> {
-    use clash_verge_service_ipc::{mihomo_ipc_path, restore_desired_state};
+    use flux_service_ipc::{flux_core_ipc_path, restore_desired_state};
     use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _, PermissionsExt as _};
 
     let server = start_server().await?;
     let credentials = common::owner_credentials();
     let token = "51".repeat(32);
-    let response = start_clash(
+    let response = start_flux(
         &credentials,
-        &StartClashRequest {
+        &StartFluxRequest {
             runtime: RuntimeBundle {
                 yaml: "mode: direct\n".into(),
                 assets: Vec::new(),
@@ -170,18 +170,18 @@ async fn desired_restore_recreates_the_volatile_owner_ipc_directory() -> Result<
     let generation = response.data.context("no start result")?.session.generation;
     let before = get_status(&credentials).await?.data.context("no status")?.core_pid;
     stop_server(server).await?;
-    let desired_path = clash_verge_service_ipc::service_paths()?
+    let desired_path = flux_service_ipc::service_paths()?
         .for_owner(&credentials.identity)
         .desired_state_path();
-    let mut durable: clash_verge_service_ipc::DesiredState = serde_json::from_slice(&std::fs::read(&desired_path)?)?;
+    let mut durable: flux_service_ipc::DesiredState = serde_json::from_slice(&std::fs::read(&desired_path)?)?;
     durable.generation += 100;
     std::fs::write(&desired_path, serde_json::to_vec(&durable)?)?;
-    let socket = std::path::PathBuf::from(mihomo_ipc_path(&credentials.identity));
+    let socket = std::path::PathBuf::from(flux_core_ipc_path(&credentials.identity));
     std::fs::remove_dir(socket.parent().context("no parent")?)?;
     std::fs::write(socket.parent().context("no parent")?, b"not a directory")?;
     assert!(restore_desired_state().await.is_err());
     assert!(
-        clash_verge_service_ipc::load_owner_desired_state(&clash_verge_service_ipc::owner_key(&credentials.identity),)
+        flux_service_ipc::load_owner_desired_state(&flux_service_ipc::owner_key(&credentials.identity),)
             .await?
             .core_should_be_running
     );
@@ -206,12 +206,12 @@ async fn desired_restore_recreates_the_volatile_owner_ipc_directory() -> Result<
     std::fs::remove_dir(&desired_path)?;
     let metadata = std::fs::symlink_metadata(&socket)?;
     assert!(metadata.file_type().is_socket());
-    if let clash_verge_service_ipc::OwnerIdentity::Unix { uid, .. } = credentials.identity {
+    if let flux_service_ipc::OwnerIdentity::Unix { uid, .. } = credentials.identity {
         assert_eq!(metadata.uid(), uid);
     }
     assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
     assert_eq!(
-        stop_clash(&credentials, &OwnerSessionProof { generation, token })
+        stop_flux(&credentials, &OwnerSessionProof { generation, token })
             .await?
             .code,
         0
@@ -221,7 +221,7 @@ async fn desired_restore_recreates_the_volatile_owner_ipc_directory() -> Result<
 
 #[cfg(unix)]
 async fn start_server_after_restore() -> Result<tokio::task::JoinHandle<kode_bridge::Result<()>>> {
-    let server = clash_verge_service_ipc::run_ipc_server().await?;
+    let server = flux_service_ipc::run_ipc_server().await?;
     wait_until("restored listener", async || connect().await.is_ok()).await?;
     Ok(server)
 }
@@ -232,7 +232,7 @@ async fn start_server_after_restore() -> Result<tokio::task::JoinHandle<kode_bri
 async fn unresponsive_helper_takeover_ignores_a_stale_legacy_pid_file() -> Result<()> {
     use std::os::unix::fs::MetadataExt as _;
     let _ = stop_ipc_server().await;
-    let paths = clash_verge_service_ipc::service_paths()?;
+    let paths = flux_service_ipc::service_paths()?;
     let copied_helper = std::env::temp_dir().join(format!("service-owner-fixture-{}", std::process::id()));
     std::fs::copy(common::test_bin_path("owner_lock_holder"), &copied_helper)?;
     let mut first = tokio::process::Command::new(&copied_helper)
@@ -292,17 +292,17 @@ async fn owner_fixture_ready(child: &mut tokio::process::Child) -> Result<()> {
 #[serial]
 async fn status_and_logs_do_not_wait_for_another_owners_start() -> Result<()> {
     let server = start_server().await?;
-    clash_verge_service_ipc::set_config(Some(clash_verge_service_ipc::IpcConfig {
+    flux_service_ipc::set_config(Some(flux_service_ipc::IpcConfig {
         default_timeout: Duration::from_secs(1),
         max_retries: 20,
         retry_delay: Duration::from_millis(500),
     }))
     .await;
     let root = std::env::temp_dir().join(format!("service-status-start-{}", std::process::id()));
-    let a = clash_verge_service_ipc::test_owner_credentials_for_uid(&root.join("a"), 93_201)?;
-    let b = clash_verge_service_ipc::test_owner_credentials_for_uid(&root.join("b"), 93_202)?;
+    let a = flux_service_ipc::test_owner_credentials_for_uid(&root.join("a"), 93_201)?;
+    let b = flux_service_ipc::test_owner_credentials_for_uid(&root.join("b"), 93_202)?;
     let gate = root.join("core.gate");
-    let mut request = StartClashRequest {
+    let mut request = StartFluxRequest {
         runtime: RuntimeBundle {
             yaml: "mode: direct\n".into(),
             assets: Vec::new(),
@@ -312,7 +312,7 @@ async fn status_and_logs_do_not_wait_for_another_owners_start() -> Result<()> {
         proposed_session_token: "94".repeat(32),
         macos_proxy: None,
     };
-    let first = start_clash(&a, &request).await?;
+    let first = start_flux(&a, &request).await?;
     anyhow::ensure!(first.code == 0, "{}", first.message);
     wait_until("first owner crash recovery", async || {
         get_status(&a)
@@ -326,13 +326,13 @@ async fn status_and_logs_do_not_wait_for_another_owners_start() -> Result<()> {
     request.runtime.yaml = format!("mode: direct\nfixture-ready-gate: {}\n", gate.display());
     request.proposed_session_token = "95".repeat(32);
     let credentials = b.clone();
-    let start = tokio::spawn(async move { start_clash(&credentials, &request).await });
+    let start = tokio::spawn(async move { start_flux(&credentials, &request).await });
     wait_until("blocked core readiness", async || {
         gate.with_extension("waiting").exists()
     })
     .await?;
     let status = tokio::time::timeout(Duration::from_millis(500), get_status(&a)).await;
-    let logs = tokio::time::timeout(Duration::from_millis(500), clash_verge_service_ipc::get_clash_logs(&a)).await;
+    let logs = tokio::time::timeout(Duration::from_millis(500), flux_service_ipc::get_flux_logs(&a)).await;
     std::fs::write(&gate, b"ready")?;
     let started = start.await??;
     anyhow::ensure!(started.code == 0, "{}", started.message);
@@ -341,9 +341,9 @@ async fn status_and_logs_do_not_wait_for_another_owners_start() -> Result<()> {
         token: "95".repeat(32),
     };
     let new_owner_status = get_status(&b).await?.data.context("no new owner status")?;
-    assert_eq!(stop_clash(&b, &session).await?.code, 0);
+    assert_eq!(stop_flux(&b, &session).await?.code, 0);
     stop_server(server).await?;
-    clash_verge_service_ipc::set_config(None).await;
+    flux_service_ipc::set_config(None).await;
     std::fs::remove_dir_all(root)?;
     let status = status
         .context("Status waited for Start's lifecycle/manager lock")??
@@ -356,7 +356,7 @@ async fn status_and_logs_do_not_wait_for_another_owners_start() -> Result<()> {
     assert_eq!(status.last_core_exit_reason, None);
     assert_eq!(
         logs.context("logs waited for Start's lifecycle lock")??.code,
-        clash_verge_service_ipc::ServiceErrorCode::NotActive as u16
+        flux_service_ipc::ServiceErrorCode::NotActive as u16
     );
     Ok(())
 }
@@ -370,7 +370,7 @@ async fn cancelled_start_is_owned_until_shutdown_finishes_and_reaps_the_core() -
     let root = std::env::temp_dir().join(format!("service-cancel-start-{}", std::process::id()));
     std::fs::create_dir_all(&root)?;
     let gate = root.join("core.gate");
-    let request = StartClashRequest {
+    let request = StartFluxRequest {
         runtime: RuntimeBundle {
             yaml: format!("mode: direct\nfixture-ready-gate: {}\n", gate.display()),
             assets: Vec::new(),
@@ -381,7 +381,7 @@ async fn cancelled_start_is_owned_until_shutdown_finishes_and_reaps_the_core() -
         macos_proxy: None,
     };
     let caller_credentials = credentials.clone();
-    let caller = tokio::spawn(async move { start_clash(&caller_credentials, &request).await });
+    let caller = tokio::spawn(async move { start_flux(&caller_credentials, &request).await });
     wait_until("admitted core startup", async || {
         gate.with_extension("waiting").exists()
     })
@@ -397,9 +397,9 @@ async fn cancelled_start_is_owned_until_shutdown_finishes_and_reaps_the_core() -
     server.await??;
     assert!(draining, "shutdown did not wait for the admitted Start");
     assert_ne!(unsafe { platform_lib::kill(pid, 0) }, 0, "core survived shutdown");
-    assert!(!std::path::Path::new(clash_verge_service_ipc::IPC_PATH).exists());
-    assert!(!std::path::Path::new(&clash_verge_service_ipc::mihomo_ipc_path(&credentials.identity)).exists());
-    let active = clash_verge_service_ipc::load_active_owner()
+    assert!(!std::path::Path::new(flux_service_ipc::IPC_PATH).exists());
+    assert!(!std::path::Path::new(&flux_service_ipc::flux_core_ipc_path(&credentials.identity)).exists());
+    let active = flux_service_ipc::load_active_owner()
         .await?
         .context("cancelled Start lost its recoverable owner")?;
     let session = OwnerSessionProof {
@@ -407,7 +407,7 @@ async fn cancelled_start_is_owned_until_shutdown_finishes_and_reaps_the_core() -
         token: "96".repeat(32),
     };
     let server = start_server().await?;
-    assert_eq!(stop_clash(&credentials, &session).await?.code, 0);
+    assert_eq!(stop_flux(&credentials, &session).await?.code, 0);
     stop_server(server).await?;
     std::fs::remove_dir_all(root)?;
     Ok(())

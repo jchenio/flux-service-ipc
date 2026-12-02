@@ -1,7 +1,7 @@
 use crate::core::auth::{AuthenticatedOwner, ServiceError};
 use crate::core::paths::ensure_owner_state_directory;
 use crate::core::trusted_core_location::{require_trusted_core_location, untrusted};
-use crate::{ClashConfig, CoreConfig, RuntimeBundle, ServiceErrorCode, WriterConfig, mihomo_ipc_path};
+use crate::{FluxConfig, CoreConfig, RuntimeBundle, ServiceErrorCode, WriterConfig, flux_core_ipc_path};
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
@@ -22,7 +22,7 @@ const WINDOWS_RUNTIME_RETRY_DELAYS: [Duration; 6] = [
 /// Old per-start directories are retired only after the new core starts successfully.
 #[derive(Debug)]
 pub(crate) struct PreparedRuntime {
-    clash_config: ClashConfig,
+    flux_config: FluxConfig,
     runtime: PathBuf,
     stale_runtime_paths: Vec<PathBuf>,
     plan: super::staging::StagePlan,
@@ -31,8 +31,8 @@ pub(crate) struct PreparedRuntime {
 }
 
 impl PreparedRuntime {
-    pub(crate) fn clash_config(&self) -> &ClashConfig {
-        &self.clash_config
+    pub(crate) fn flux_config(&self) -> &FluxConfig {
+        &self.flux_config
     }
 
     /// Writes the plan after the outgoing core has stopped.
@@ -224,10 +224,10 @@ pub(crate) async fn prepare_runtime(
 
     let runtime = ensure_runtime_generation(owner_root).await?;
     let mut prepared = PreparedRuntime {
-        clash_config: ClashConfig {
+        flux_config: FluxConfig {
             core_config: CoreConfig {
                 core_path: core.executable().to_string_lossy().into_owned(),
-                core_ipc_path: mihomo_ipc_path(&owner.identity),
+                core_ipc_path: flux_core_ipc_path(&owner.identity),
                 config_path: runtime.join(RUNTIME_CONFIG_FILE_NAME).to_string_lossy().into_owned(),
                 config_dir: runtime.to_string_lossy().into_owned(),
             },
@@ -664,7 +664,7 @@ pub(crate) fn prepare_owner_ipc_directory(identity: &crate::OwnerIdentity) -> Re
     {
         use std::os::unix::ffi::OsStrExt as _;
 
-        let ipc_path = PathBuf::from(mihomo_ipc_path(identity));
+        let ipc_path = PathBuf::from(flux_core_ipc_path(identity));
         let directory = ipc_path
             .parent()
             .ok_or_else(|| invalid_asset("owner IPC path has no parent directory"))?;
@@ -800,9 +800,9 @@ mod approved_core_tests {
 
     fn core_name() -> &'static str {
         if cfg!(windows) {
-            "verge-mihomo.exe"
+            "flux-core.exe"
         } else {
-            "verge-mihomo"
+            "flux-core"
         }
     }
 
@@ -813,9 +813,9 @@ mod approved_core_tests {
         std::fs::write(&approved, b"approved core")?;
 
         let requested = Path::new(if cfg!(windows) {
-            r"D:\translated software\clash\verge-mihomo.exe"
+            r"D:\translated software\flux\flux-core.exe"
         } else {
-            "/home/someone/apps/clash/verge-mihomo"
+            "/home/someone/apps/flux/flux-core"
         });
 
         assert_eq!(
@@ -858,7 +858,7 @@ mod approved_core_tests {
     #[test]
     fn installer_bookkeeping_leftovers_are_never_runnable_cores() -> anyhow::Result<()> {
         let cores = scratch("bookkeeping-leftover")?;
-        for leftover in ["verge-mihomo.exe.next", "verge-mihomo.next", "verge-mihomo.old"] {
+        for leftover in ["flux-core.exe.next", "flux-core.next", "flux-core.old"] {
             std::fs::write(cores.join(leftover), b"leftover")?;
 
             let error = approved_core_copy(&cores, &Path::new("/somewhere").join(leftover)).expect_err("must refuse");
@@ -903,7 +903,7 @@ mod asset_bundle_root_tests {
             .as_nanos();
         let root = std::env::temp_dir().join(format!("bundle-root-{}-{timestamp}", std::process::id()));
         std::fs::create_dir_all(&root)?;
-        let core = root.join("verge-mihomo");
+        let core = root.join("flux-core");
         std::fs::write(&core, b"core")?;
         let requested = std::fs::canonicalize(&core)?;
         let resolved = ResolvedCore {
@@ -998,7 +998,7 @@ mod tests {
         let app_root = std::env::temp_dir().join(format!("service-runtime-assets-{}", std::process::id()));
         std::fs::create_dir_all(app_root.join("providers"))?;
         std::fs::write(app_root.join("providers/source.yaml"), b"proxies: []\n")?;
-        std::fs::write(app_root.join("mihomo"), b"mock core")?;
+        std::fs::write(app_root.join("flux_core"), b"mock core")?;
         let owner = test_owner(std::fs::canonicalize(&app_root)?);
         let bundle = RuntimeBundle {
             yaml: "mode: rule\n".to_string(),
@@ -1011,18 +1011,18 @@ mod tests {
                 destination: "providers/copied.yaml".to_string(),
             }],
             remote_providers: Vec::new(),
-            core_path: app_root.join("mihomo").to_string_lossy().into_owned(),
+            core_path: app_root.join("flux_core").to_string_lossy().into_owned(),
         };
 
         let prepared = prepare_and_materialize(&owner, &bundle).await?;
 
         assert_eq!(
-            std::fs::read_to_string(&prepared.clash_config.core_config.config_path)?,
+            std::fs::read_to_string(&prepared.flux_config.core_config.config_path)?,
             "mode: rule\n"
         );
         assert_eq!(
             std::fs::read(
-                std::path::Path::new(&prepared.clash_config.core_config.config_dir).join("providers/copied.yaml")
+                std::path::Path::new(&prepared.flux_config.core_config.config_dir).join("providers/copied.yaml")
             )?,
             b"proxies: []\n"
         );
@@ -1037,7 +1037,7 @@ mod tests {
         let source = app_root.join("legacy-provider.yaml");
         std::fs::create_dir_all(&app_root)?;
         std::fs::write(&source, b"proxies: []\n")?;
-        std::fs::write(app_root.join("mihomo"), b"mock core")?;
+        std::fs::write(app_root.join("flux_core"), b"mock core")?;
         let owner = test_owner(std::fs::canonicalize(&app_root)?);
         let canonical_source = owner.app_data_root.join("legacy-provider.yaml");
         let bundle = RuntimeBundle {
@@ -1047,7 +1047,7 @@ mod tests {
                 destination: "providers/copied.yaml".to_string(),
             }],
             remote_providers: Vec::new(),
-            core_path: app_root.join("mihomo").to_string_lossy().into_owned(),
+            core_path: app_root.join("flux_core").to_string_lossy().into_owned(),
         };
 
         let prepared = prepare_and_materialize(&owner, &bundle).await?;
@@ -1055,7 +1055,7 @@ mod tests {
 
         assert_eq!(
             std::fs::read(
-                std::path::Path::new(&prepared.clash_config.core_config.config_dir).join("providers/copied.yaml")
+                std::path::Path::new(&prepared.flux_config.core_config.config_dir).join("providers/copied.yaml")
             )?,
             b"proxies: []\n"
         );
@@ -1069,13 +1069,13 @@ mod tests {
         let app_root = std::env::temp_dir().join(format!("service-runtime-traversal-{}", std::process::id()));
         std::fs::create_dir_all(&app_root)?;
         std::fs::write(app_root.join("asset"), b"safe")?;
-        std::fs::write(app_root.join("mihomo"), b"mock core")?;
+        std::fs::write(app_root.join("flux_core"), b"mock core")?;
         let owner = test_owner(std::fs::canonicalize(&app_root)?);
         let valid = RuntimeBundle {
             yaml: "mode: rule\n".to_string(),
             assets: vec![],
             remote_providers: Vec::new(),
-            core_path: app_root.join("mihomo").to_string_lossy().into_owned(),
+            core_path: app_root.join("flux_core").to_string_lossy().into_owned(),
         };
         let prepared = prepare_and_materialize(&owner, &valid).await?;
         let invalid = RuntimeBundle {
@@ -1095,7 +1095,7 @@ mod tests {
         assert_eq!(error.code, ServiceErrorCode::InvalidRuntimeAsset);
         // A rejected bundle must leave the durable generation startable.
         assert_eq!(
-            std::fs::read_to_string(&prepared.clash_config.core_config.config_path)?,
+            std::fs::read_to_string(&prepared.flux_config.core_config.config_path)?,
             "mode: rule\n"
         );
         std::fs::remove_dir_all(app_root)?;
@@ -1103,7 +1103,7 @@ mod tests {
     }
 
     fn core_owned_state(prepared: &PreparedRuntime) -> PathBuf {
-        PathBuf::from(&prepared.clash_config.core_config.config_dir).join("cache.db")
+        PathBuf::from(&prepared.flux_config.core_config.config_dir).join("cache.db")
     }
 
     #[tokio::test]
@@ -1112,13 +1112,13 @@ mod tests {
         // `cache.db` contains selections and must survive service-driven restarts.
         let app_root = std::env::temp_dir().join(format!("service-runtime-cachedb-{}", std::process::id()));
         std::fs::create_dir_all(&app_root)?;
-        std::fs::write(app_root.join("mihomo"), b"mock core")?;
+        std::fs::write(app_root.join("flux_core"), b"mock core")?;
         let owner = test_owner(std::fs::canonicalize(&app_root)?);
         let bundle = RuntimeBundle {
             yaml: "mode: rule\n".to_string(),
             assets: vec![],
             remote_providers: Vec::new(),
-            core_path: app_root.join("mihomo").to_string_lossy().into_owned(),
+            core_path: app_root.join("flux_core").to_string_lossy().into_owned(),
         };
 
         let first = prepare_and_materialize(&owner, &bundle).await?;
@@ -1127,7 +1127,7 @@ mod tests {
         let second = prepare_and_materialize(&owner, &bundle).await?;
 
         assert_eq!(
-            second.clash_config.core_config.config_dir, first.clash_config.core_config.config_dir,
+            second.flux_config.core_config.config_dir, first.flux_config.core_config.config_dir,
             "an owner has one generation, so a restart is started against the same directory"
         );
         assert_eq!(
@@ -1146,13 +1146,13 @@ mod tests {
         let app_root = std::env::temp_dir().join(format!("service-runtime-cachedb-reject-{}", std::process::id()));
         std::fs::create_dir_all(&app_root)?;
         std::fs::write(app_root.join("asset"), b"safe")?;
-        std::fs::write(app_root.join("mihomo"), b"mock core")?;
+        std::fs::write(app_root.join("flux_core"), b"mock core")?;
         let owner = test_owner(std::fs::canonicalize(&app_root)?);
         let valid = RuntimeBundle {
             yaml: "mode: rule\n".to_string(),
             assets: vec![],
             remote_providers: Vec::new(),
-            core_path: app_root.join("mihomo").to_string_lossy().into_owned(),
+            core_path: app_root.join("flux_core").to_string_lossy().into_owned(),
         };
         let prepared = prepare_and_materialize(&owner, &valid).await?;
         std::fs::write(core_owned_state(&prepared), b"the node the user picked")?;
@@ -1182,9 +1182,9 @@ mod tests {
         let app_root = std::env::temp_dir().join(format!("service-runtime-planonly-{}", std::process::id()));
         std::fs::create_dir_all(&app_root)?;
         std::fs::write(app_root.join("asset"), b"new asset")?;
-        std::fs::write(app_root.join("mihomo"), b"mock core")?;
+        std::fs::write(app_root.join("flux_core"), b"mock core")?;
         let owner = test_owner(std::fs::canonicalize(&app_root)?);
-        let core_path = app_root.join("mihomo").to_string_lossy().into_owned();
+        let core_path = app_root.join("flux_core").to_string_lossy().into_owned();
         let running = RuntimeBundle {
             yaml: "mode: rule\n".to_string(),
             assets: vec![],
@@ -1204,9 +1204,9 @@ mod tests {
         };
         let planned = prepare_runtime(&owner, &candidate).await?;
 
-        let generation = PathBuf::from(&prepared.clash_config.core_config.config_dir);
+        let generation = PathBuf::from(&prepared.flux_config.core_config.config_dir);
         assert_eq!(
-            std::fs::read_to_string(&prepared.clash_config.core_config.config_path)?,
+            std::fs::read_to_string(&prepared.flux_config.core_config.config_path)?,
             "mode: rule\n",
             "planning must leave the running core's configuration alone"
         );
@@ -1218,7 +1218,7 @@ mod tests {
         planned.materialize(&owner).await?;
 
         assert_eq!(
-            std::fs::read_to_string(&prepared.clash_config.core_config.config_path)?,
+            std::fs::read_to_string(&prepared.flux_config.core_config.config_path)?,
             "mode: global\n"
         );
         assert!(generation.join("providers/new.yaml").exists());
@@ -1233,7 +1233,7 @@ mod tests {
         let app_root = std::env::temp_dir().join(format!("service-runtime-planonly-{}", std::process::id()));
         std::fs::create_dir_all(&app_root)?;
         std::fs::write(app_root.join("provider.yaml"), b"first\n")?;
-        std::fs::write(app_root.join("mihomo"), b"mock core")?;
+        std::fs::write(app_root.join("flux_core"), b"mock core")?;
         let owner = test_owner(std::fs::canonicalize(&app_root)?);
         let asset = owner.app_data_root.join("provider.yaml").to_string_lossy().into_owned();
         let running = RuntimeBundle {
@@ -1243,10 +1243,10 @@ mod tests {
                 destination: "providers/one.yaml".to_string(),
             }],
             remote_providers: Vec::new(),
-            core_path: app_root.join("mihomo").to_string_lossy().into_owned(),
+            core_path: app_root.join("flux_core").to_string_lossy().into_owned(),
         };
         let live = prepare_and_materialize(&owner, &running).await?;
-        let generation = PathBuf::from(&live.clash_config.core_config.config_dir);
+        let generation = PathBuf::from(&live.flux_config.core_config.config_dir);
 
         std::fs::write(app_root.join("provider.yaml"), b"second\n")?;
         let next = RuntimeBundle {
@@ -1256,7 +1256,7 @@ mod tests {
         let planned = prepare_runtime(&owner, &next).await?;
 
         assert_eq!(
-            std::fs::read_to_string(&live.clash_config.core_config.config_path)?,
+            std::fs::read_to_string(&live.flux_config.core_config.config_path)?,
             "mode: rule\n",
             "planning must not replace the configuration the running core is using"
         );
@@ -1269,7 +1269,7 @@ mod tests {
         planned.materialize(&owner).await?;
 
         assert_eq!(
-            std::fs::read_to_string(&live.clash_config.core_config.config_path)?,
+            std::fs::read_to_string(&live.flux_config.core_config.config_path)?,
             "mode: global\n"
         );
         assert_eq!(std::fs::read(generation.join("providers/one.yaml"))?, b"second\n");
@@ -1284,7 +1284,7 @@ mod tests {
         let app_root = std::env::temp_dir().join(format!("service-runtime-manifest-{}", std::process::id()));
         std::fs::create_dir_all(&app_root)?;
         std::fs::write(app_root.join("provider.yaml"), b"proxies: []\n")?;
-        std::fs::write(app_root.join("mihomo"), b"mock core")?;
+        std::fs::write(app_root.join("flux_core"), b"mock core")?;
         let owner = test_owner(std::fs::canonicalize(&app_root)?);
         let bundle = RuntimeBundle {
             yaml: "mode: rule\n".to_string(),
@@ -1293,10 +1293,10 @@ mod tests {
                 destination: "providers/one.yaml".to_string(),
             }],
             remote_providers: Vec::new(),
-            core_path: app_root.join("mihomo").to_string_lossy().into_owned(),
+            core_path: app_root.join("flux_core").to_string_lossy().into_owned(),
         };
         let first = prepare_and_materialize(&owner, &bundle).await?;
-        let generation = PathBuf::from(&first.clash_config.core_config.config_dir);
+        let generation = PathBuf::from(&first.flux_config.core_config.config_dir);
         std::fs::write(
             generation.join(super::super::staging::MANIFEST_FILE_NAME),
             b"{ this is not json",
@@ -1312,7 +1312,7 @@ mod tests {
             "proving nothing means copying everything, not giving up"
         );
         assert_eq!(
-            std::fs::read_to_string(&second.clash_config.core_config.config_path)?,
+            std::fs::read_to_string(&second.flux_config.core_config.config_path)?,
             "mode: rule\n"
         );
         assert_eq!(
@@ -1331,7 +1331,7 @@ mod tests {
         let app_root = std::env::temp_dir().join(format!("service-runtime-omitted-{}", std::process::id()));
         std::fs::create_dir_all(&app_root)?;
         std::fs::write(app_root.join("geo.dat"), b"geo bytes")?;
-        std::fs::write(app_root.join("mihomo"), b"mock core")?;
+        std::fs::write(app_root.join("flux_core"), b"mock core")?;
         let owner = test_owner(std::fs::canonicalize(&app_root)?);
         let bundle = RuntimeBundle {
             yaml: "mode: rule\n".to_string(),
@@ -1340,11 +1340,11 @@ mod tests {
                 destination: "geo.dat".to_string(),
             }],
             remote_providers: Vec::new(),
-            core_path: app_root.join("mihomo").to_string_lossy().into_owned(),
+            core_path: app_root.join("flux_core").to_string_lossy().into_owned(),
         };
 
         let first = prepare_and_materialize(&owner, &bundle).await?;
-        let generation = PathBuf::from(&first.clash_config.core_config.config_dir);
+        let generation = PathBuf::from(&first.flux_config.core_config.config_dir);
         let manifest_path = generation.join(super::super::staging::MANIFEST_FILE_NAME);
         let recorded: serde_json::Value = serde_json::from_slice(&std::fs::read(&manifest_path)?)?;
         assert!(
@@ -1374,9 +1374,9 @@ mod tests {
         let app_root = std::env::temp_dir().join(format!("service-runtime-atomic-{}", std::process::id()));
         std::fs::create_dir_all(&app_root)?;
         std::fs::write(app_root.join("first"), b"first asset")?;
-        std::fs::write(app_root.join("mihomo"), b"mock core")?;
+        std::fs::write(app_root.join("flux_core"), b"mock core")?;
         let owner = test_owner(std::fs::canonicalize(&app_root)?);
-        let core_path = app_root.join("mihomo").to_string_lossy().into_owned();
+        let core_path = app_root.join("flux_core").to_string_lossy().into_owned();
         let good = RuntimeBundle {
             yaml: "mode: rule\n".to_string(),
             assets: vec![],
@@ -1405,9 +1405,9 @@ mod tests {
             .await
             .expect_err("the second asset must be rejected");
 
-        let generation = PathBuf::from(&prepared.clash_config.core_config.config_dir);
+        let generation = PathBuf::from(&prepared.flux_config.core_config.config_dir);
         assert_eq!(
-            std::fs::read_to_string(&prepared.clash_config.core_config.config_path)?,
+            std::fs::read_to_string(&prepared.flux_config.core_config.config_path)?,
             "mode: rule\n",
             "the configuration must still be the one a core could be started against"
         );

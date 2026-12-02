@@ -1,5 +1,5 @@
 use crate::OwnerIdentity;
-use crate::core::ClashConfig;
+use crate::core::FluxConfig;
 use crate::core::logger::{LOG_RING, MAX_CORE_LINE_BYTES, set_or_update_writer, write_core_line};
 use crate::core::process::process_identity;
 use crate::core::reconcile::ensure_startup_reconciled;
@@ -238,7 +238,7 @@ fn backoff_delay(attempt: u32, max: Duration) -> Duration {
     base.min(max)
 }
 
-fn core_args(config: &ClashConfig) -> Vec<String> {
+fn core_args(config: &FluxConfig) -> Vec<String> {
     vec![
         "-d".to_string(),
         config.core_config.config_dir.clone(),
@@ -286,7 +286,7 @@ fn unix_timestamp_secs() -> u64 {
         .unwrap_or_default()
 }
 
-async fn write_runtime_record_for_config(pid: Option<u32>, config: &ClashConfig, context: &'static str) -> Result<()> {
+async fn write_runtime_record_for_config(pid: Option<u32>, config: &FluxConfig, context: &'static str) -> Result<()> {
     let pid = pid.context("spawned core did not expose a process ID")?;
     let identity =
         process_identity(pid)?.with_context(|| format!("core process {pid} exited before runtime record {context}"))?;
@@ -301,7 +301,7 @@ async fn write_runtime_record_for_config(pid: Option<u32>, config: &ClashConfig,
 
 pub struct CoreManager {
     status: Arc<parking_lot::RwLock<CoreStatusSnapshot>>,
-    running_config: Option<ClashConfig>,
+    running_config: Option<FluxConfig>,
     watchdog_shutdown: Option<oneshot::Sender<Option<Instant>>>,
     watchdog_handle: Option<JoinHandle<Result<()>>>,
     failed_child: Arc<Mutex<Option<ChildGuard>>>,
@@ -358,12 +358,12 @@ impl CoreManager {
         self.proxy = crate::core::proxy::ProxyScope::restored(active);
     }
 
-    pub(super) fn running_core_config(&self) -> Option<(u32, ClashConfig)> {
+    pub(super) fn running_core_config(&self) -> Option<(u32, FluxConfig)> {
         let pid = self.status.read().core_pid?;
         self.running_config.clone().map(|config| (pid, config))
     }
 
-    pub async fn start_core(&mut self, config: ClashConfig, owner: OwnerIdentity) -> Result<()> {
+    pub async fn start_core(&mut self, config: FluxConfig, owner: OwnerIdentity) -> Result<()> {
         ensure_startup_reconciled()?;
         set_core_lifecycle_state(ServiceLifecycleState::Starting);
         if self.status.read().core_pid.is_some() || self.execution.is_some() {
@@ -385,7 +385,7 @@ impl CoreManager {
 
     async fn start_reserved_core(
         &mut self,
-        config: ClashConfig,
+        config: FluxConfig,
         owner: OwnerIdentity,
         execution: Arc<crate::execution::CoreExecutionGuard>,
     ) -> Result<()> {
@@ -476,11 +476,11 @@ impl CoreManager {
         }
 
         self.status.write().stopped();
-        let start_clash = self.running_config.take();
-        let core_ipc_path = start_clash
+        let start_flux = self.running_config.take();
+        let core_ipc_path = start_flux
             .as_ref()
             .map(|config| config.core_config.core_ipc_path.clone());
-        if let Some(config) = start_clash {
+        if let Some(config) = start_flux {
             info!("Clearing running config: {:?}", config);
         } else {
             info!("No running config to clear");
@@ -496,7 +496,7 @@ impl CoreManager {
     fn start_watchdog(
         &mut self,
         child_guard: ChildGuard,
-        config: ClashConfig,
+        config: FluxConfig,
         owner: OwnerIdentity,
         execution: Arc<crate::execution::CoreExecutionGuard>,
     ) {
@@ -1137,7 +1137,7 @@ mod tests {
             readers: Vec::new(),
         };
         let directory = std::env::temp_dir().join(format!("proxy-core-stop-{}", std::process::id()));
-        let config = ClashConfig {
+        let config = FluxConfig {
             core_config: crate::CoreConfig {
                 core_path: String::new(),
                 core_ipc_path: directory.join("core.sock").to_string_lossy().into_owned(),
@@ -1205,7 +1205,7 @@ mod tests {
         let directory = std::env::temp_dir().join(format!("cvs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir(&directory)?;
-        let path = directory.join("verge-mihomo.sock");
+        let path = directory.join("flux-core.sock");
         let listener = tokio::net::UnixListener::bind(&path)?;
         let owner = OwnerIdentity::Unix {
             uid: unsafe { platform_lib::geteuid() },

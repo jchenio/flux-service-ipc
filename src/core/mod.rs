@@ -3,17 +3,17 @@ pub use command::IpcCommand;
 
 pub mod structure;
 pub use structure::{
-    AuthenticatedRequest, AuthenticatedSessionRequest, ClashConfig, CoreAvailability, CoreConfig, CoreInspection,
+    AuthenticatedRequest, AuthenticatedSessionRequest, FluxConfig, CoreAvailability, CoreConfig, CoreInspection,
     CoreRequirement, InstallationStatus, MacosProxyConfig, OWNER_TOKEN_FILE_NAME, OwnerCredentials, OwnerIdentity,
     OwnerSessionHandle, OwnerSessionProof, ProtocolInfo, ProtocolVersion, ProxyApplyOutcome, RemoteProvider,
     RuntimeAsset, RuntimeBundle, RuntimeFileOutcome, RuntimeFileRequest, SERVICE_PROTOCOL_HEADER,
     SESSION_TOKEN_HEX_LEN, ServiceErrorCode, ServiceLifecycleState, ServiceStatusSnapshot, StageRejection,
-    StageRuntimeOutcome, StartClashRequest, StartClashResult, WriterConfig, owner_key,
+    StageRuntimeOutcome, StartFluxRequest, StartFluxResult, WriterConfig, owner_key,
 };
 
 pub mod paths;
 pub use paths::{
-    CORE_DISPLACED_EXTENSION, CORE_STAGING_EXTENSION, OwnerPaths, ServicePaths, mihomo_ipc_path, service_paths,
+    CORE_DISPLACED_EXTENSION, CORE_STAGING_EXTENSION, OwnerPaths, ServicePaths, flux_core_ipc_path, service_paths,
 };
 #[cfg(feature = "standalone")]
 pub use paths::{prepare_core_install_directory, prepare_service_install_directory};

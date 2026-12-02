@@ -1,5 +1,5 @@
 [package]
-name = "clash_verge_service_ipc"
+name = "flux_service_ipc"
 version = "2.8.2"
 edition = "2024"
 rust-version = "1.95"
@@ -7,21 +7,21 @@ authors = ["Tunglies"]
 license = "GPL-3.0"
 
 [lib]
-name = "clash_verge_service_ipc"
+name = "flux_service_ipc"
 path = "src/lib.rs"
 
 [[bin]]
-name = "clash-verge-service"
+name = "flux-service"
 path = "src/bin/service.rs"
 required-features = ["standalone"]
 
 [[bin]]
-name = "clash-verge-service-install"
+name = "flux-service-install"
 path = "src/bin/install_service.rs"
 required-features = ["standalone", "client"]
 
 [[bin]]
-name = "clash-verge-service-uninstall"
+name = "flux-service-uninstall"
 path = "src/bin/uninstall_service.rs"
 required-features = ["standalone"]
 
@@ -113,7 +113,7 @@ parking_lot = { version = "0.13", optional = true }
 url = "2.5"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-sysproxy = { git = "https://github.com/clash-verge-rev/sysproxy-rs.git", rev = "2c9d0a538052aac6e44ad413156a6e848da262b9", version = "0.7.2", default-features = false, features = ["serde"] }
+sysproxy = { git = "https://github.com/jchenio/sysproxy-rs.git", rev = "2c9d0a538052aac6e44ad413156a6e848da262b9", version = "0.7.2", default-features = false, features = ["serde"] }
 
 [target.'cfg(unix)'.dependencies]
 platform_lib = { package = "libc", version = "0.2", optional = true }

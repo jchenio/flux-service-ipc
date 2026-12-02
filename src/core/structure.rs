@@ -3,8 +3,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 
-pub const OWNER_TOKEN_FILE_NAME: &str = ".clash-verge-service-owner-token";
-pub const SERVICE_PROTOCOL_HEADER: &str = "X-Clash-Verge-Service-Protocol";
+pub const OWNER_TOKEN_FILE_NAME: &str = ".flux-service-owner-token";
+pub const SERVICE_PROTOCOL_HEADER: &str = "X-Flux-Service-Protocol";
 pub const SESSION_TOKEN_HEX_LEN: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,7 +148,7 @@ pub enum ProxyApplyOutcome {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StartClashRequest {
+pub struct StartFluxRequest {
     pub runtime: RuntimeBundle,
     pub proposed_session_token: String,
     pub macos_proxy: Option<MacosProxyConfig>,
@@ -160,7 +160,7 @@ pub struct OwnerSessionHandle {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StartClashResult {
+pub struct StartFluxResult {
     pub session: OwnerSessionHandle,
     pub proxy_outcome: ProxyApplyOutcome,
 }
@@ -244,7 +244,7 @@ pub fn owner_key(identity: &OwnerIdentity) -> String {
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
-pub struct ClashConfig {
+pub struct FluxConfig {
     pub core_config: CoreConfig,
     pub log_config: WriterConfig,
 }
@@ -314,16 +314,16 @@ pub struct Response<T> {
 impl Default for CoreConfig {
     fn default() -> Self {
         let core_ipc_path = if cfg!(windows) {
-            format!(r"\\.\pipe\verge-mihomo-{}", crate::CHANNEL_IDENTITY.id)
+            format!(r"\\.\pipe\flux-core-{}", crate::CHANNEL_IDENTITY.id)
         } else if cfg!(feature = "test") {
-            "/tmp/clash-verge-service-ipc-test/mihomo.sock".to_string()
+            "/tmp/flux-service-ipc-test/flux_core.sock".to_string()
         } else if cfg!(target_os = "macos") {
-            format!("/var/run/{}/users/0/verge-mihomo.sock", crate::SERVICE_SLUG)
+            format!("/var/run/{}/users/0/flux-core.sock", crate::SERVICE_SLUG)
         } else {
-            format!("/run/{}/users/0/verge-mihomo.sock", crate::SERVICE_SLUG)
+            format!("/run/{}/users/0/flux-core.sock", crate::SERVICE_SLUG)
         };
         Self {
-            core_path: "./clash".to_string(),
+            core_path: "./flux".to_string(),
             core_ipc_path,
             config_path: "./config.yaml".to_string(),
             config_dir: "./configs".to_string(),
@@ -354,17 +354,17 @@ impl<T> JsonConvert for T where T: Serialize + for<'de> Deserialize<'de> {}
 mod tests {
     use super::{
         MacosProxyConfig, OwnerIdentity, ProtocolInfo, ProtocolVersion, RuntimeBundle, ServiceErrorCode,
-        StartClashRequest, owner_key,
+        StartFluxRequest, owner_key,
     };
 
     #[test]
     fn service_250_contract_round_trips_owner_session_and_proxy() {
-        let request = StartClashRequest {
+        let request = StartFluxRequest {
             runtime: RuntimeBundle {
                 yaml: "mode: rule\n".to_owned(),
                 assets: Vec::new(),
                 remote_providers: Vec::new(),
-                core_path: "/tmp/mihomo".to_owned(),
+                core_path: "/tmp/flux_core".to_owned(),
             },
             proposed_session_token: "11".repeat(32),
             macos_proxy: Some(MacosProxyConfig::Global {
@@ -374,7 +374,7 @@ mod tests {
             }),
         };
         let encoded = serde_json::to_vec(&request).expect("request should serialize");
-        let decoded: StartClashRequest = serde_json::from_slice(&encoded).expect("request should deserialize");
+        let decoded: StartFluxRequest = serde_json::from_slice(&encoded).expect("request should deserialize");
         assert_eq!(decoded, request);
     }
 

@@ -1,7 +1,7 @@
 //! This ignored regression runs only as root on a disposable macOS CI runner.
 use crate::{
     MacosProxyConfig, OwnerCredentials, OwnerIdentity, OwnerSessionProof, ProxyApplyOutcome, RuntimeBundle,
-    StartClashRequest, get_status, set_system_proxy, start_clash, stop_clash,
+    StartFluxRequest, get_status, set_system_proxy, start_flux, stop_flux,
 };
 use anyhow::{Context as _, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -291,9 +291,9 @@ async fn status(owner: &OwnerCredentials) -> Result<crate::ServiceStatusSnapshot
 }
 async fn start(owner: &OwnerCredentials, sequence: u8) -> Result<OwnerSessionProof> {
     let token = format!("{sequence:02x}").repeat(32);
-    let response = start_clash(
+    let response = start_flux(
         owner,
-        &StartClashRequest {
+        &StartFluxRequest {
             proposed_session_token: token.clone(),
             macos_proxy: None,
             runtime: RuntimeBundle {
@@ -302,7 +302,7 @@ async fn start(owner: &OwnerCredentials, sequence: u8) -> Result<OwnerSessionPro
                 remote_providers: Vec::new(),
                 core_path: crate::service_paths()?
                     .core_dir()
-                    .join("verge-mihomo")
+                    .join("flux-core")
                     .to_string_lossy()
                     .into_owned(),
             },
@@ -350,10 +350,10 @@ fn target(port: u16) -> sysproxy::Sysproxy {
 }
 async fn stop(owner: &OwnerCredentials, session: &OwnerSessionProof) -> Result<()> {
     let record = crate::core::runtime::read_core_runtime_record().await?;
-    let response = stop_clash(owner, session).await?;
+    let response = stop_flux(owner, session).await?;
     ensure!(response.code == 0, "Stop failed: {}", response.message);
     ensure!(
-        !std::path::Path::new(&crate::mihomo_ipc_path(&owner.identity)).exists(),
+        !std::path::Path::new(&crate::flux_core_ipc_path(&owner.identity)).exists(),
         "core socket survived Stop"
     );
     assert_core_reaped(record.as_ref()).await?;
@@ -385,7 +385,7 @@ async fn terminate_owned_core(owner: &OwnerCredentials) -> Result<u32> {
 }
 fn publish_fixture(name: &str) -> Result<()> {
     let source = std::env::current_dir()?.join("target/native-fixture/debug").join(name);
-    let core = crate::service_paths()?.core_dir().join("verge-mihomo");
+    let core = crate::service_paths()?.core_dir().join("flux-core");
     let staging = core.with_extension("staging");
     // macOS copyfile can preserve the runner's ownership even under sudo.
     // Publish fresh bytes with explicit ownership on the actual staging fd.
